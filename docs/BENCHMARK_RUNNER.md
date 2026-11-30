@@ -61,3 +61,7 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   statistically established winner or permission to change production routing.
 
 Tests use injected fake transport responses. CI makes no paid API calls.
+
+### Oracle integrity (ENG-038)
+
+Generated `json-oracle-<16 hex>` evaluator IDs are checked against the canonical SHA-256 prefix of the complete ordered checks list. Changed expected values, modes or list order invalidate the frozen identity. Legacy custom IDs are still accepted as labels, not as verified content hashes. This is accidental-change detection, not proof of independent authorship or a cryptographic signature. Freeze the plan and oracle outside candidate control.
