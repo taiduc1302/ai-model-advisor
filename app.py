@@ -6,6 +6,7 @@ import os
 import sys
 from importlib.resources import files
 from pathlib import Path
+from urllib.parse import parse_qs
 
 # Vercel can run the source tree without installing this project's wheel.
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
@@ -49,22 +50,46 @@ def preview_host(environ):
     return host
 
 
-def preview_html(text):
-    replacements = {
-        "LOCAL MODE": "CLOUD PREVIEW",
-        "Private by default.<br>Your task stays on this machine.":
-            "Protected test deployment.<br>Use fictional tasks only. "
-            "Task text is sent to the server; feedback is disabled.",
-        '<section class="feedback-panel"':
-            '<section hidden class="feedback-panel"',
-        "Describe your task</label>": "Describe a fictional task</label>",
-        "Personal evidence</h3>": "Personal evidence (disabled in preview)</h3>",
+SCENARIOS = {
+    "code": "Audit a fictional Python repository, find the root cause of failing tests, fix it and run tests.",
+    "tender": "Review a fictional civil tender PDF, compare quantities in Excel, identify missing scope and prepare an RFI report.",
+    "research": "Research several public sources, compare evidence and write a concise report with limitations.",
+    "email": "Write a short polite email asking a fictional supplier for an updated quote.",
+    "automation": "Design an automation workflow across multiple services, with independent checks and manual approval.",
+}
+PREVIEW_ASSETS = {
+    "/": ("preview.html", "text/html; charset=utf-8"),
+    "/preview.js": ("preview.js", "text/javascript; charset=utf-8"),
+    "/preview.css": ("preview.css", "text/css; charset=utf-8"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+}
+
+
+def model_catalog(advisor):
+    return {
+        "registry_as_of": advisor.registry_as_of,
+        "models": [
+            {
+                "provider": m.provider, "model_id": m.model_id, "label": m.label,
+                "context_tokens": m.context_tokens, "max_output_tokens": m.max_output_tokens,
+                "input_usd_per_mtok": m.input_usd_per_mtok,
+                "output_usd_per_mtok": m.output_usd_per_mtok,
+                "efforts": list(m.efforts), "execution_modes": list(m.execution_modes),
+                "capabilities": m.capabilities, "source_ids": list(m.source_ids),
+            }
+            for m in advisor.models()
+        ],
     }
-    for before, after in replacements.items():
-        if text.count(before) != 1:
-            raise RuntimeError("Preview UI contract changed")
-        text = text.replace(before, after)
-    return text
+
+
+def decision_payload(decision, analysis, priority):
+    data = decision.as_dict()
+    # Keep the original task in the browser, not in a second response copy.
+    data.pop("task", None)
+    return {
+        "decision": data, "analysis": analysis, "priority": priority,
+        "feedback_options": [], "provider_calls": analysis["mode"] == "ai",
+    }
 
 
 def app(environ, start_response):
@@ -78,17 +103,37 @@ def app(environ, start_response):
     try:
         from ai_model_advisor import Advisor, __version__
         from ai_model_advisor.web_server import (
-            ASSETS, MAX_BODY_BYTES, PRIORITIES, parse_decision_request,
+            MAX_BODY_BYTES, PRIORITIES, parse_decision_request,
         )
 
-        if method == "GET" and path in ASSETS:
-            filename, content_type = ASSETS[path]
+        from ai_model_advisor.semantic import MODEL, SemanticUnavailable, enabled, semantic_decision
+
+        if method == "GET" and path in PREVIEW_ASSETS:
+            filename, content_type = PREVIEW_ASSETS[path]
             body = files("ai_model_advisor").joinpath("web", filename).read_bytes()
-            if path == "/":
-                body = preview_html(body.decode("utf-8")).encode("utf-8")
-            elif path == "/app.css":
-                body += b"\n.feedback-panel[hidden]{display:none!important}\n"
             return respond(start_response, "200 OK", body, content_type)
+
+        if method == "GET" and path == "/api/catalog":
+            return respond(start_response, "200 OK", model_catalog(Advisor()))
+
+        if method == "GET" and path == "/api/experiment":
+            query = parse_qs(environ.get("QUERY_STRING", ""))
+            if set(query) != {"scenario"} or len(query["scenario"]) != 1:
+                return respond(start_response, "400 Bad Request", {"error": "Choose a scenario."})
+            scenario = query["scenario"][0]
+            if scenario not in SCENARIOS:
+                return respond(start_response, "400 Bad Request", {"error": "Unknown scenario."})
+            advisor = Advisor()
+            rows = []
+            for priority, (cost, latency) in PRIORITIES.items():
+                decision = advisor.decide_task(
+                    SCENARIOS[scenario], cost_sensitivity=cost, latency_sensitivity=latency,
+                )
+                rows.append(decision_payload(decision, {"mode": "rules"}, priority))
+            return respond(start_response, "200 OK", {
+                "scenario": scenario, "task": SCENARIOS[scenario], "rows": rows,
+                "provider_calls": False, "registry_as_of": advisor.registry_as_of,
+            })
 
         if method == "GET" and path in ("/api/meta", "/api/health"):
             advisor = Advisor()
@@ -104,7 +149,8 @@ def app(environ, start_response):
                 "version": __version__, "registry_as_of": advisor.registry_as_of,
                 "current_models": len(advisor.models()),
                 "mode": "protected-preview", "provider_calls": False,
-                "feedback_records": 0,
+                "feedback_records": 0, "ai_available": enabled(), "classifier": MODEL,
+                "rules_language": "English-first",
             })
 
         if path == "/api/feedback":
@@ -128,19 +174,44 @@ def app(environ, start_response):
             raw = environ["wsgi.input"].read(length)
             if len(raw) != length:
                 raise ValueError("Incomplete body")
-            task, provider, priority = parse_decision_request(json.loads(raw))
-        except (ValueError, TypeError, UnicodeError):
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise ValueError("Expected an object")
+            if set(payload) - {"task", "provider", "priority", "mode", "consent"}:
+                raise ValueError("Unexpected field")
+            mode = payload.get("mode", "rules")
+            if mode not in ("rules", "ai"):
+                raise ValueError("Invalid mode")
+            if mode == "ai" and payload.get("consent") is not True:
+                return respond(start_response, "400 Bad Request", {
+                    "error": "Explicit consent is required for AI analysis."
+                })
+            task, provider, priority = parse_decision_request(
+                {key: payload[key] for key in ("task", "provider", "priority")}
+            )
+        except (ValueError, TypeError, UnicodeError, KeyError):
             return respond(start_response, "400 Bad Request", {"error": "Invalid request."})
         cost, latency = PRIORITIES[priority]
-        decision = Advisor().decide_task(
-            task, providers=None if provider == "all" else (provider,),
-            cost_sensitivity=cost, latency_sensitivity=latency,
-        )
-        return respond(start_response, "200 OK", {
-            "decision": decision.as_dict(),
-            "feedback_options": [],
-            "provider_calls": False,
-        })
+        advisor = Advisor()
+        if mode == "ai":
+            if not enabled():
+                return respond(start_response, "503 Service Unavailable", {
+                    "error": "AI analysis is disabled. Use rules mode.",
+                    "code": "ai_disabled",
+                })
+            try:
+                decision, analysis = semantic_decision(advisor, task, provider, cost, latency)
+            except SemanticUnavailable as exc:
+                return respond(start_response, "503 Service Unavailable", {
+                    "error": str(exc), "code": "ai_unavailable",
+                })
+        else:
+            decision = advisor.decide_task(
+                task, providers=None if provider == "all" else (provider,),
+                cost_sensitivity=cost, latency_sensitivity=latency,
+            )
+            analysis = {"mode": "rules"}
+        return respond(start_response, "200 OK", decision_payload(decision, analysis, priority))
     except Exception:
         # Do not expose or log task text, tracebacks, or environment variables.
         return respond(start_response, "500 Internal Server Error", {
