@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1120">
+<title>AI Model Advisor — Workspace</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/preview.css">
+<script src="/preview.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#workspace">Skip to workspace</a>
+<div class="shell">
+<aside class="sidebar">
+<a class="brand" href="#advisor"><span class="brand-icon" aria-hidden="true">✳</span><span>model<span class="accent">advisor</span><small>INTELLIGENT ROUTING</small></span></a>
+<nav aria-label="Workspace" id="navigation">
+<a href="#advisor" data-page="advisor" aria-current="page"><span aria-hidden="true">◈</span> Advisor</a>
+<a href="#results" data-page="results"><span aria-hidden="true">▤</span> My results</a>
+<a href="#compare" data-page="compare"><span aria-hidden="true">◫</span> Model compare</a>
+<a href="#lab" data-page="lab"><span aria-hidden="true">⬡</span> Experiment lab</a>
+</nav>
+<div class="side-note"><strong>CLOUD PREVIEW</strong><p>Protected test deployment. No account synchronization. <a href="https://github.com/taiduc1302/ai-model-advisor" rel="noopener noreferrer">Source on GitHub ↗</a></p></div>
+</aside>
+<main id="workspace" tabindex="-1">
+<header class="topbar"><span>WORKSPACE / <b id="page-label">ADVISOR</b></span><span id="registry-status" role="status">Loading registry…</span></header>
+<div class="content">
+<p class="notice"><strong>Protected preview.</strong> Use fictional tasks only. Your text goes to the server. The optional AI mode also sends it to an external model. No intentional server-side task or feedback storage.</p>
+<section id="page-advisor" class="page" aria-labelledby="advisor-title">
+<div class="intro"><span class="eyebrow">TASK ROUTING</span><h1 id="advisor-title">Choose the right AI <span>for your task.</span></h1><p>Get an evidence-aware model, reasoning effort and workflow recommendation. No model executes your task.</p></div>
+<form id="advisor-form" class="panel">
+<div class="field"><label for="task">Describe a fictional task</label><textarea id="task" rows="5" maxlength="6000" required placeholder="Review a fictional tender, reconcile quantities and prepare an RFI list."></textarea><div class="inline small"><span id="char-count">0 / 6,000</span><button class="link-button" id="example" type="button">Try an example</button></div></div>
+<div class="settings">
+<div class="field"><label for="priority">Optimize for</label><select id="priority"><option value="balanced">Balanced</option><option value="quality">Quality</option><option value="cost">Cost</option><option value="speed">Speed</option></select></div>
+<div class="field"><label for="provider">Model provider</label><select id="provider"><option value="all">All in registry</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+<div class="field"><label for="mode">Analysis method</label><select id="mode"><option value="rules">Rules · no AI calls</option><option value="ai" disabled>AI · GPT-5 mini</option></select></div>
+</div>
+<p class="small" id="mode-status">Checking AI availability. Rules are English-first.</p>
+<label id="consent-row" class="check-row" hidden><input type="checkbox" id="consent"> I consent to sending this fictional task to AI Gateway; usage may incur a charge.</label>
+<button type="submit" id="submit" class="primary">Find best configuration <span aria-hidden="true">→</span></button>
+<p id="advisor-error" class="error" role="alert" hidden></p><p id="advisor-status" class="small" role="status"></p>
+</form>
+<section id="decision-empty" class="panel empty"><h2>Your recommendation</h2><p>Describe a task, choose your priorities, and run the analysis.</p></section>
+<section id="decision" aria-labelledby="decision-title" hidden>
+<div class="panel recommendation">
+<div class="inline"><span class="eyebrow">PRIMARY RECOMMENDATION</span><span id="analysis-badge" class="tag"></span></div>
+<h2 id="decision-title" tabindex="-1"></h2><p id="model-id" class="muted"></p>
+<div class="chips"><span id="effort"></span><span id="execution"></span><span id="score"></span></div>
+<p id="reason"></p><p class="small">Heuristic routing score — not a measured success probability. The selected model has not been run.</p>
+</div>
+<div class="panel"><h2>Task profile</h2><p id="analysis-summary" class="muted"></p><div id="profile-grid" class="profile-grid"></div></div>
+<div class="panel"><h2>Compare decision paths</h2><div class="table-scroll" tabindex="0" role="region" aria-label="Decision paths"><table><thead><tr><th scope="col">Path</th><th scope="col">Model</th><th scope="col">Effort</th><th scope="col">Execution</th><th scope="col">Score</th></tr></thead><tbody id="path-rows"></tbody></table></div></div>
+<div class="panel"><h2>When to escalate</h2><ul id="triggers"></ul><h3>Tradeoffs and evidence</h3><ul id="notes"></ul></div>
+<div class="panel"><h2>Next steps</h2><p>Run the recommended configuration in your own AI tool. Record an observed outcome only after the work is complete.</p><div class="actions"><button id="copy" type="button">Copy recommendation</button><button id="save" type="button">Save configuration to My results</button></div><p id="decision-status" role="status" class="small"></p></div>
+</section>
+</section>
+<section id="page-results" class="page" aria-labelledby="results-title" hidden>
+<div class="intro"><span class="eyebrow">PERSONAL EVIDENCE</span><h1 id="results-title">My results</h1><p>Save configurations and record your actual outcomes in this browser. No task text is saved; this local history does not affect the cloud rankings.</p></div>
+<div class="panel"><div class="inline"><h2>Saved configurations</h2><span id="history-count" class="tag">0</span></div><p id="history-summary" class="muted"></p><div id="history-list"></div><div class="actions"><button id="export-history" type="button">Export JSON</button><button id="clear-history" type="button">Clear saved results</button></div><p id="history-status" class="small" role="status"></p></div>
+</section>
+<section id="page-compare" class="page" aria-labelledby="compare-title" hidden>
+<div class="intro"><span class="eyebrow">REGISTRY SNAPSHOT</span><h1 id="compare-title">Model compare</h1><p>Compare recorded capabilities, supported reasoning modes, and list-price estimates. These are not live benchmarks or proof of model availability.</p></div>
+<div class="panel"><p id="catalog-status" role="status" class="muted">Loading catalog…</p><div class="settings">
+<div class="field"><label for="catalog-provider">Provider</label><select id="catalog-provider"><option value="all">All</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+<div class="field"><label for="input-tokens">Example input tokens</label><input id="input-tokens" type="number" min="0" max="1000000" value="10000"></div>
+<div class="field"><label for="output-tokens">Example output tokens</label><input id="output-tokens" type="number" min="0" max="1000000" value="2000"></div>
+</div><p class="small">Estimated cost uses recorded input/output prices only, excludes tools, caching, retries, taxes and subscription pricing.</p><div class="table-scroll" role="region" aria-label="Model catalog" tabindex="0"><table><thead><tr><th scope="col">Model</th><th scope="col">Provider</th><th scope="col">Context</th><th scope="col">Input $/M</th><th scope="col">Output $/M</th><th scope="col">Example cost</th><th scope="col">Efforts</th></tr></thead><tbody id="catalog-rows"></tbody></table></div><p id="catalog-error" role="alert" class="error" hidden></p></div>
+</section>
+<section id="page-lab" class="page" aria-labelledby="lab-title" hidden>
+<div class="intro"><span class="eyebrow">CONTROLLED EXPERIMENT</span><h1 id="lab-title">Experiment lab</h1><p>Run the same fictional task against four optimization priorities using the actual rules engine. This is a routing sensitivity experiment, not an evaluation of live model output.</p></div>
+<div class="panel"><div class="field"><label for="scenario">Choose a scenario</label><select id="scenario"><option value="code">Repository debugging</option><option value="tender">Civil tender review</option><option value="research">Evidence-based research</option><option value="email">Supplier email</option><option value="automation">Workflow automation</option></select></div><button class="primary" id="run-lab" type="button">Compare four priorities</button><p id="lab-status" role="status" class="small"></p><p id="lab-error" class="error" role="alert" hidden></p><p id="lab-task"></p><div class="table-scroll" role="region" aria-label="Experiment results" tabindex="0"><table><thead><tr><th scope="col">Priority</th><th scope="col">Primary model</th><th scope="col">Effort</th><th scope="col">Execution</th><th scope="col">Score</th><th scope="col">Alternative</th></tr></thead><tbody id="lab-rows"></tbody></table></div></div>
+</section>
+<footer>AI MODEL ADVISOR · Evidence-driven routing · <span id="version"></span></footer>
+</div>
+</main>
+</div>
+</body></html>
