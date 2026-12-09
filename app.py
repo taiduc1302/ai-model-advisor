@@ -1,6 +1,7 @@
 """Protected Vercel preview only; the loopback server remains unchanged."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -92,6 +93,101 @@ def decision_payload(decision, analysis, priority):
     }
 
 
+
+def health_checks(host):
+    """Bounded, synthetic WSGI smoke checks of the deployed preview. No model calls."""
+    from ai_model_advisor import Advisor
+    from ai_model_advisor.semantic import (
+        DIMENSIONS, decision_from_profile, enabled, validate_profile,
+    )
+
+    sample = {
+        "task": SCENARIOS["code"], "provider": "all",
+        "priority": "balanced", "mode": "rules", "consent": False,
+    }
+
+    def invoke(path, *, method="GET", payload=None, origin=None, query=""):
+        raw = json.dumps(payload).encode("utf-8") if payload is not None else b""
+        statuses = []
+        env = {
+            "REQUEST_METHOD": method, "PATH_INFO": path, "HTTP_HOST": host,
+            "HTTP_ORIGIN": origin if origin is not None else f"https://{host}",
+            "CONTENT_TYPE": "application/json", "CONTENT_LENGTH": str(len(raw)),
+            "QUERY_STRING": query, "wsgi.input": io.BytesIO(raw),
+        }
+        body = b"".join(app(env, lambda status, headers: statuses.append(status)))
+        return int(statuses[0].split()[0]), json.loads(body)
+
+    checks = {}
+
+    def check(name, action):
+        try:
+            checks[name] = action() is True
+        except Exception:
+            checks[name] = False
+
+    def rules():
+        code, data = invoke("/api/decide", method="POST", payload=sample)
+        return (
+            code == 200 and bool(data["decision"]["primary"])
+            and data["analysis"]["mode"] == "rules"
+            and data["provider_calls"] is False and "task" not in data["decision"]
+        )
+
+    def catalog():
+        code, data = invoke("/api/catalog")
+        return code == 200 and len(data["models"]) > 0 and all(
+            m["model_id"] and m["source_ids"] for m in data["models"]
+        )
+
+    def experiment():
+        code, data = invoke("/api/experiment", query="scenario=code")
+        return (
+            code == 200 and data["provider_calls"] is False
+            and {r["priority"] for r in data["rows"]} == {"balanced", "quality", "cost", "speed"}
+            and all(r["decision"]["primary"] for r in data["rows"])
+        )
+
+    def semantic():
+        profile, summary = validate_profile(
+            {"category": "debugging", "summary": "Synthetic multilingual profile",
+             **{dim: 3 for dim in DIMENSIONS}}, 3, 3,
+        )
+        decision = decision_from_profile(Advisor(), SCENARIOS["code"], "all", profile)
+        return bool(decision.primary) and summary == "Synthetic multilingual profile"
+
+    def invalid_profile():
+        try:
+            validate_profile({"category": "unknown"}, 3, 3)
+        except ValueError:
+            return True
+        return False
+
+    check("rules_post", rules)
+    check("catalog", catalog)
+    check("four_priorities", experiment)
+    check("semantic_profile_to_ranking", semantic)
+    check("invalid_semantic_profile", invalid_profile)
+    check("cross_origin_denied", lambda: invoke(
+        "/api/decide", method="POST", payload=sample, origin="https://unrelated.invalid",
+    )[0] == 403)
+    check("invalid_mode_denied", lambda: invoke(
+        "/api/decide", method="POST", payload={**sample, "mode": "other"},
+    )[0] == 400)
+    check("ai_without_consent_denied", lambda: invoke(
+        "/api/decide", method="POST", payload={**sample, "mode": "ai"},
+    )[0] == 400)
+    if not enabled():
+        check("disabled_ai_denied", lambda: invoke(
+            "/api/decide", method="POST", payload={**sample, "mode": "ai", "consent": True},
+        )[0] == 503)
+    check("server_feedback_denied", lambda: invoke("/api/feedback")[0] == 404)
+    check("unknown_scenario_denied", lambda: invoke(
+        "/api/experiment", query="scenario=unknown",
+    )[0] == 400)
+    return checks
+
+
 def app(environ, start_response):
     """WSGI adapter. Vercel Authentication is required at the project boundary."""
     host = preview_host(environ)
@@ -138,12 +234,11 @@ def app(environ, start_response):
         if method == "GET" and path in ("/api/meta", "/api/health"):
             advisor = Advisor()
             if path == "/api/health":
-                decision = advisor.decide_task(
-                    "Review a fictional Python repository and verify its tests."
-                )
-                return respond(start_response, "200 OK", {
-                    "ok": decision.primary is not None,
-                    "mode": "protected-preview", "provider_calls": False,
+                checks = health_checks(host)
+                ok = all(checks.values())
+                return respond(start_response, "200 OK" if ok else "503 Service Unavailable", {
+                    "ok": ok, "checks": checks, "mode": "protected-preview",
+                    "provider_calls": False,
                 })
             return respond(start_response, "200 OK", {
                 "version": __version__, "registry_as_of": advisor.registry_as_of,
