@@ -101,8 +101,8 @@ def classify(task, cost, latency):
         raise SemanticUnavailable("AI did not return a valid task profile. Use rules mode.") from None
 
 
-def semantic_decision(advisor, task, provider, cost, latency):
-    profile, summary, usage = classify(task, cost, latency)
+def decision_from_profile(advisor, task, provider, profile):
+    """Use the reviewed ranking engine, never the classifier, to choose a model."""
     providers = None if provider == "all" else (provider,)
     models = advisor.models(providers)
     recommendations = advisor.recommend(
@@ -112,4 +112,10 @@ def semantic_decision(advisor, task, provider, cost, latency):
         task=task, profile=profile, recommendations=recommendations,
         models=models, feedback=advisor.feedback, registry_as_of=advisor.registry_as_of,
     )
+    return decision
+
+
+def semantic_decision(advisor, task, provider, cost, latency):
+    profile, summary, usage = classify(task, cost, latency)
+    decision = decision_from_profile(advisor, task, provider, profile)
     return decision, {"mode": "ai", "classifier": MODEL, "summary": summary, "usage": usage}
