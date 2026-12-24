@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 const task = $("task"), submit = $("submit"), error = $("form-error");
 let current = null;
 let currentToken = null;
+let unsaved = ""; // A failed save of an earlier recommendation that nobody has seen yet.
+function withUnsaved(text){const all=[unsaved,text].filter(Boolean).join(" ");unsaved="";return all}
 const example = "Audit my Python repository, investigate why integration tests fail, implement a safe fix, and verify the test suite.";
 function line(container,text){const li=document.createElement("li");li.textContent=text;container.appendChild(li)}
 function fill(id,items){const node=$(id);node.replaceChildren();for(const value of items)line(node,value)}
@@ -31,7 +33,7 @@ function render(response){
  const d=response.decision;current=d;currentToken=response.decision_id;
  const selection=$("feedback-model");selection.replaceChildren();
  for(const key of response.feedback_options||[]){const rec=d[key];if(!rec)continue;const option=document.createElement("option");option.value=key;option.textContent=(key.replaceAll("_"," ")+" — "+rec.label+" / "+rec.effort);selection.appendChild(option)}
- $("feedback-form").reset();$("feedback-submit").disabled=false;$("feedback-submit").textContent="Save result locally";$("feedback-status").textContent="";$("empty").hidden=true;$("results").hidden=false;
+ $("feedback-form").reset();$("feedback-submit").disabled=false;$("feedback-submit").textContent="Save result locally";$("feedback-status").textContent=withUnsaved("");$("empty").hidden=true;$("results").hidden=false;
  const p=d.primary;$("primary-name").textContent=p.label;$("primary-provider").textContent=p.provider.toUpperCase()+"  /  "+p.model_id;
  const chips=$("primary-chips");chips.replaceChildren();for(const text of [p.effort+" reasoning",p.execution_mode.replaceAll("_"," ")]){const n=document.createElement("span");n.className="chip";n.textContent=text;chips.appendChild(n)}
  $("primary-reason").textContent=(p.reasons||[]).slice(0,2).map(text=>/[.!?]$/.test(text)?text:text+".").join(" ")||"Selected from the current model registry and workload profile.";
@@ -42,7 +44,7 @@ function render(response){
  $("analysis-date").textContent="REGISTRY · "+d.registry_as_of;
  $("results").scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
 }
-function showError(message){error.textContent=message;error.hidden=false}
+function showError(message){error.textContent=withUnsaved(message);error.hidden=false}
 task.addEventListener("input",()=>{$("char-count").textContent=task.value.length.toLocaleString()+" / 6,000";error.hidden=true});
 $("example").addEventListener("click",()=>{task.value=example;task.dispatchEvent(new Event("input"));task.focus()});
 submit.addEventListener("click",async()=>{
@@ -85,11 +87,17 @@ $("feedback-form").addEventListener("submit",async event=>{
   if(!response.ok)throw new Error(data.error||"Unable to save.");
   if(currentToken!==token)return; // A newer recommendation is on screen: its form is not ours.
   currentToken=null;
-  $("feedback-status").textContent="Saved locally. Your task text was not stored.";
+  $("feedback-status").textContent=withUnsaved("Saved locally. Your task text was not stored.");
   button.textContent="✓ Result saved";
  }catch(err){
   const reason=err.message||"Unable to save.";
-  if(currentToken!==token){$("feedback-status").textContent="The result for the previous recommendation was not saved: "+reason;return}
-  button.disabled=false;$("feedback-status").textContent=reason;
+  if(currentToken===token){
+   button.disabled=false;$("feedback-status").textContent="";
+   if(!submit.disabled){$("feedback-status").textContent=withUnsaved(reason);return}
+  }
+  unsaved="The result for the previous recommendation was not saved: "+reason;
+  // A reply that is still on its way would replace the message: it is shown together with that reply.
+  if(submit.disabled||(currentToken&&button.disabled))return;
+  if($("results").hidden)showError("");else $("feedback-status").textContent=withUnsaved("");
  }
 });

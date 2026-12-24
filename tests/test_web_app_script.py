@@ -31,13 +31,20 @@ globalThis.fetch = (url, options) => new Promise(resolve => requests.push({
   reply: (ok, data) => resolve({ok, json: async () => data}),
 }));
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-async function recommend(id, reasons = []) {
+async function ask() {
   element("task").value = "Fix the tests";
   element("submit").on.click();
   await settle();
+  return requests.at(-1);
+}
+async function recommend(id, reasons = []) {
+  const asked = await ask();
+  await answer(asked, id, reasons);
+}
+async function answer(asked, id, reasons = []) {
   const primary = {label: "Model", provider: "openai", model_id: "m", effort: "low",
                    execution_mode: "single", score: 1, confidence: 0.5, reasons};
-  requests.at(-1).reply(true, {
+  asked.reply(true, {
     decision: {primary, registry_as_of: "2026-01-01"}, decision_id: id,
     feedback_options: ["primary"],
   });
@@ -103,3 +110,51 @@ await recommend("first", ["High reasoning demand matches this tier", "History im
 console.log(JSON.stringify(element("primary-reason").textContent));
 """)
     assert result == "High reasoning demand matches this tier. History improves the score."
+
+
+LOST = "The result for the previous recommendation was not saved: Disk is full."
+
+
+@pytest.mark.parametrize("decided", [True, False])
+@pytest.mark.parametrize("reply_first", [True, False])
+def test_failed_save_is_reported_whenever_its_reply_arrives(decided, reply_first):
+    """The message went into hidden results, or the next recommendation cleared it."""
+    save = 'late.reply(false, {error: "Disk is full."}); await settle();'
+    decide = 'await answer(asked, "second");' if decided else (
+        'asked.reply(false, {error: "Try again."}); await settle();'
+    )
+    shown = run_page(f"""
+await recommend("first");
+const late = await sendFeedback();
+const asked = await ask();
+{save + decide if reply_first else decide + save}
+const formError = element("form-error");
+console.log(JSON.stringify({{
+  results: element("results").hidden ? "" : status.textContent,
+  form: formError.hidden ? "" : formError.textContent,
+  usable: !button.disabled,
+}}));
+""")
+    if decided:
+        assert shown == {"results": LOST, "form": "", "usable": True}
+    else:
+        assert "Try again." in shown["form"] or not reply_first
+        assert "Disk is full." in shown["form"] + shown["results"]
+
+
+def test_failed_save_is_reported_while_the_next_result_is_being_saved():
+    result = run_page("""
+await recommend("first");
+const late = await sendFeedback();
+await recommend("second");
+const next = await sendFeedback();
+late.reply(false, {error: "Disk is full."});
+await settle();
+next.reply(true, {saved: true});
+await settle();
+const both = status.textContent;
+await recommend("third");
+console.log(JSON.stringify({both, third: status.textContent}));
+""")
+    assert LOST in result["both"] and "Saved locally." in result["both"]
+    assert result["third"] == ""
