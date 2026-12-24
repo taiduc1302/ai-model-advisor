@@ -127,3 +127,19 @@ def test_minimum_pairs_must_be_reachable_with_the_holdout_set():
     assert report["spec"]["minimum_pairs"] == 16
     with pytest.raises(BenchmarkSuiteError, match="17.*only 16 holdout"):
         build_bundle(load_catalog(), minimum_pairs=17, **options)
+
+
+def test_custom_catalog_is_not_labelled_as_the_public_suite():
+    catalog = load_catalog()
+    catalog["dataset_name"] = "my own tasks"
+    catalog["tasks"][0]["prompt"] += " Reworded."
+    report = build_bundle(
+        catalog, experiment_id="custom-001", arm_a=A, arm_b=B,
+        environment_id="direct-single-v1",
+    )
+    manifest = report["manifest"]
+    assert manifest["evaluation_kind"] == "custom_catalog_provenance_not_verified"
+    assert not any("Published" in text for text in manifest["limitations"])
+    assert "not verified" in manifest["limitations"][0]
+    # The advice that holds for every catalog stays.
+    assert manifest["limitations"][1:] == validate_catalog(load_catalog())["limitations"][1:]

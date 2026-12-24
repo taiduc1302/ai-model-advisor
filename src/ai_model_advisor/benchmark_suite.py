@@ -35,14 +35,19 @@ def _sha(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def load_catalog(path: str | Path | None = None) -> dict[str, Any]:
-    if path is None:
-        content = files("ai_model_advisor").joinpath(
+def _bundled_catalog() -> dict[str, Any]:
+    return json.loads(
+        files("ai_model_advisor").joinpath(
             "data/synthetic_suite_v1.json"
         ).read_text(encoding="utf-8")
+    )
+
+
+def load_catalog(path: str | Path | None = None) -> dict[str, Any]:
+    if path is None:
+        catalog = _bundled_catalog()
     else:
-        content = Path(path).read_text(encoding="utf-8")
-    catalog = json.loads(content)
+        catalog = json.loads(Path(path).read_text(encoding="utf-8"))
     validate_catalog(catalog)
     return catalog
 
@@ -107,7 +112,9 @@ def validate_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
             for category, counts in sorted(categories.items())
         },
         "limitations": [
-            "Published tasks/oracles are synthetic, not private or blind.",
+            "Published tasks/oracles are synthetic, not private or blind."
+            if catalog == _bundled_catalog() else
+            "Custom catalog: its origin, privacy and independence are not verified.",
             "Model accuracy and cost require real, matched provider executions.",
             "Do not train or tune the evaluated policy on holdout tasks.",
         ],
@@ -216,7 +223,10 @@ def build_bundle(
             "experiment_id": experiment_id,
             "plan_hash": plan["plan_hash"],
             "registry_as_of": current_registry.as_of,
-            "evaluation_kind": "public_synthetic_objective_tasks",
+            "evaluation_kind": (
+                "public_synthetic_objective_tasks" if catalog == _bundled_catalog()
+                else "custom_catalog_provenance_not_verified"
+            ),
             "safe_to_apply": False,
         },
         "spec": spec,

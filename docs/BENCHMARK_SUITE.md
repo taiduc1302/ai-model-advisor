@@ -26,6 +26,10 @@ SHA-256 prompt identity and the v0.13 experimental plan format. It refuses to
 overwrite an existing bundle. `--minimum-pairs` (default 5) must not be larger
 than the number of holdout tasks, so a small private catalog needs a lower value.
 
+Only the bundled catalog is labelled `public_synthetic_objective_tasks` in the
+manifest. Any other `--catalog` is labelled `custom_catalog_provenance_not_verified`:
+the builder cannot know whether it is private, public or independent.
+
 By default it does **not** make API calls. Review each plan and run ID, then
 use the opt-in v0.14 benchmark runner if paid execution is desired. Results
 can be reviewed through the existing controlled experiment evaluator.
