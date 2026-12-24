@@ -147,6 +147,8 @@ def _experiment_scope(arm_a: dict[str, str], arm_b: dict[str, str]) -> dict[str,
         label = "isolated_model_id"
     elif dimensions == ["execution_mode"]:
         label = "isolated_execution_mode"
+    elif dimensions == ["provider"]:
+        label = "isolated_provider"
     else:
         label = "multiple_configuration_factors"
     return {"type": label, "changed_fields": dimensions}

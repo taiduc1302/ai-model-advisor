@@ -124,3 +124,13 @@ def test_bootstrap_interval_when_the_quantile_falls_on_a_sample(samples):
     report = analyze_results(plan, rows, bootstrap_samples=samples)
     assert report["overall"]["paired_quality"]["bootstrap_95_descriptive"] == [1.0, 1.0]
     assert report["evidence_status"] == "directional_signal_manual_review"
+
+
+def test_provider_only_comparison_is_a_single_factor():
+    plan, _ = make_data()
+    spec = plan["spec"]
+    spec["arms"]["B"] = {**spec["arms"]["A"], "provider": "anthropic"}
+    report = analyze_results(make_plan(spec), [])
+    assert report["comparison_scope"] == {
+        "type": "isolated_provider", "changed_fields": ["provider"],
+    }

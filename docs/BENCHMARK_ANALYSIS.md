@@ -16,6 +16,6 @@ A deterministic paired bootstrap gives an *exploratory* interval for mean qualit
 
 Verified billed cost and registry-estimated cost are reported separately. Paired cost, latency and retries include only tasks with measurements on both arms; missing values are never imputed.
 
-The comparison scope identifies whether only `effort`, only `model_id`, only `execution_mode`, or multiple configuration fields changed. Simultaneous changes **cannot** be attributed to a single factor.
+The comparison scope identifies whether only `effort`, only `model_id`, only `execution_mode`, only `provider`, or multiple configuration fields changed. Simultaneous changes **cannot** be attributed to a single factor.
 
 Possible evidence statuses: `insufficient_pairs`, `exploratory_small_sample`, `review_inconclusive`, `directional_signal_manual_review`. No status automatically declares a winner; `automatic_winner` is always null and `safe_to_apply` always false. Manual review must verify task equivalence, evaluator reliability and possible overfitting. Public synthetic benchmarks are not blind real-world evaluations.
