@@ -244,10 +244,16 @@ def write_bundle(bundle: dict[str, Any], output_dir: str | Path) -> tuple[Path, 
         raise BenchmarkSuiteError("output bundle exists; refusing to overwrite evidence")
     directory.mkdir(parents=True, exist_ok=True)
     for name, target in zip(names, targets):
-        target.write_text(
-            json.dumps(bundle[name], indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        # Mode "x" creates or fails: of two builders at the same time only one
+        # gets the first file, and the other stops before it has written any.
+        try:
+            handle = target.open("x", encoding="utf-8")
+        except FileExistsError as exc:
+            raise BenchmarkSuiteError(
+                "output bundle exists; refusing to overwrite evidence"
+            ) from exc
+        with handle:
+            handle.write(json.dumps(bundle[name], indent=2, ensure_ascii=False) + "\n")
     return targets
 
 

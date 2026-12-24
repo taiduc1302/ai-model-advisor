@@ -143,3 +143,16 @@ def test_custom_catalog_is_not_labelled_as_the_public_suite():
     assert "not verified" in manifest["limitations"][0]
     # The advice that holds for every catalog stays.
     assert manifest["limitations"][1:] == validate_catalog(load_catalog())["limitations"][1:]
+
+
+def test_bundle_written_by_another_builder_in_between_is_not_overwritten(tmp_path, monkeypatch):
+    """Both builders can pass the existence check before either has written a file."""
+    first = bundle()
+    write_bundle(first, tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    second = copy.deepcopy(first)
+    second["manifest"]["experiment_id"] = "other-builder"
+    monkeypatch.setattr(type(tmp_path), "exists", lambda self, **_: False)
+    with pytest.raises(BenchmarkSuiteError, match="refusing"):
+        write_bundle(second, tmp_path)
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
