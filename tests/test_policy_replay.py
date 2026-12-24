@@ -1,6 +1,8 @@
+import json
+
 import pytest
 
-from ai_model_advisor.policy_replay import evaluate_policies
+from ai_model_advisor.policy_replay import evaluate_policies, main
 
 
 def row(task, policy, outcome, *, cost=None, category="coding"):
@@ -63,3 +65,24 @@ def test_invalid_observations_rejected():
         evaluate_policies([row("x", "old", "unknown")], baseline="old", candidate="new")
     with pytest.raises(ValueError, match="different"):
         evaluate_policies([], baseline="old", candidate="old")
+
+
+@pytest.mark.parametrize("content", ["held-0", {"held-0": True}, ["train-9", 7], None])
+def test_training_task_ids_must_be_a_list_of_ids(tmp_path, content):
+    """A JSON string became a set of letters, and the leakage check then passed."""
+    observations, ids, output = (tmp_path / name for name in ("rows.jsonl", "ids.json", "out.json"))
+    rows = [row(f"held-{i}", policy, "success") for i in range(6) for policy in ("old", "new")]
+    observations.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    options = [
+        "--observations", str(observations), "--baseline", "old", "--candidate", "new",
+        "--train-task-ids", str(ids), "--output", str(output),
+    ]
+    ids.write_text(json.dumps(content), encoding="utf-8")
+    with pytest.raises(ValueError, match="training task ID"):
+        main(options)
+    ids.write_text('["held-0"]', encoding="utf-8")
+    with pytest.raises(ValueError, match="leakage"):
+        main(options)
+    assert not output.exists()
+    ids.write_text('["train-9"]', encoding="utf-8")
+    assert main(options) == 0
