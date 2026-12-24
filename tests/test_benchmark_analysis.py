@@ -115,3 +115,12 @@ def test_cli_generates_json_report(tmp_path):
         "--bootstrap-samples", "200", "--output", str(out),
     ], check=True, capture_output=True, text=True)
     assert json.loads(out.read_text())["safe_to_apply"] is False
+
+
+@pytest.mark.parametrize("samples", [200, 201, 1001])
+def test_bootstrap_interval_when_the_quantile_falls_on_a_sample(samples):
+    """201 samples put both quantiles on a whole position, and the result was 0.0."""
+    plan, rows = make_data()
+    report = analyze_results(plan, rows, bootstrap_samples=samples)
+    assert report["overall"]["paired_quality"]["bootstrap_95_descriptive"] == [1.0, 1.0]
+    assert report["evidence_status"] == "directional_signal_manual_review"

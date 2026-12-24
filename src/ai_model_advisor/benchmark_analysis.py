@@ -36,6 +36,8 @@ def _quantile(sorted_values: list[float], fraction: float) -> float:
     point = (len(sorted_values) - 1) * fraction
     lower = math.floor(point)
     upper = math.ceil(point)
+    if lower == upper:
+        return sorted_values[lower]
     return sorted_values[lower] * (upper - point) + sorted_values[upper] * (point - lower)
 
 
