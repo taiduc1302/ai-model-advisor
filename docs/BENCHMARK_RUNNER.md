@@ -51,6 +51,9 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   provider response with verifiable usage is independently checked using the
   deterministic expected-output oracle. The oracle is a limited proxy for
   task correctness, not independent expert judgment.
+- An Anthropic refusal (`stop_reason: "refusal"`) is a finished response, not a
+  transport error. It is recorded as a failed task with `provider_status=refusal`
+  in the note, whatever text came before it.
 - Prompts, outputs, API keys, and raw provider bodies are not stored in the
   observation ledger. It stores fixed metadata, tokens, elapsed time,
   output hashes and verdicts. The task and oracle input fixtures may be

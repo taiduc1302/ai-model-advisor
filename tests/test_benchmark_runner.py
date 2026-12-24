@@ -285,3 +285,45 @@ def test_blank_contains_check_is_rejected(expected):
             {"adapter_result": {"response_text": "wrong answer"}},
             expected=expected, mode="contains",
         )
+
+
+@pytest.mark.parametrize("content,mode,expected", [
+    ([], "strip-exact", "42"),
+    ([], "strip-exact", ""),
+    ([{"type": "text", "text": "42 is where I stop."}], "contains", "42"),
+])
+def test_anthropic_refusal_is_recorded_as_a_failed_task(
+    tmp_path, monkeypatch, content, mode, expected
+):
+    """A refusal is a finished, possibly billed answer. Dropping it flattered the model."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake")
+    registry = ModelRegistry()
+    model = registry.candidates(providers=["anthropic"])[0]
+    initial, tasks, oracle = setup()
+    spec = dict(initial["spec"])
+    spec["arms"]["B"] = {
+        "provider": "anthropic", "model_id": model.model_id,
+        "effort": "default", "execution_mode": "single",
+    }
+    plan = make_plan(spec)
+    run = next(item for item in plan["runs"] if item["arm"] == "B" and item["order"] == 1)
+    for check in oracle["checks"]:
+        check.update(mode=mode, expected=expected)
+
+    def refuse(request, timeout):
+        return {
+            "model": model.model_id, "stop_reason": "refusal", "content": content,
+            "usage": {"input_tokens": 9, "output_tokens": 3},
+        }
+
+    path = tmp_path / "refusal.jsonl"
+    result = run_one(
+        plan, tasks, oracle, registry, run_id=run["run_id"], observations_path=path,
+        max_cost_usd=1.0, max_output_tokens=48, transport=refuse,
+    )
+    assert result["recorded"] is True
+    assert result["outcome"] == "failure"
+    row = json.loads(path.read_text(encoding="utf-8"))
+    assert row["outcome"] == "failure"
+    assert "provider_status=refusal" in row["note"]
+    assert row["output_tokens"] == 3

@@ -299,7 +299,7 @@ def run_one(
         if run["provider"] == "openai" and parsed.get("provider_status") != "completed":
             raise BenchmarkRunnerError("OpenAI response not completed; attempt requires review")
         if run["provider"] == "anthropic" and parsed.get("provider_status") not in (
-            "end_turn", "stop_sequence"
+            "end_turn", "stop_sequence", "refusal"
         ):
             raise BenchmarkRunnerError("Anthropic response not completed; attempt requires review")
         if not isinstance(parsed.get("response_text"), str):
@@ -312,6 +312,10 @@ def run_one(
         )
         if verdict["outcome"] not in ("success", "failure"):
             raise BenchmarkRunnerError("invalid deterministic judge outcome")
+        # A refusal is a finished answer that did not do the task, even when the
+        # text before it happens to match the expected output.
+        refused = run["provider"] == "anthropic" and parsed["provider_status"] == "refusal"
+        outcome = "failure" if refused else verdict["outcome"]
         model = _model(run, registry)
         cost_estimate = (
             inp * model.input_usd_per_mtok
@@ -326,7 +330,7 @@ def run_one(
             )
         }
         row.update({
-            "outcome": verdict["outcome"],
+            "outcome": outcome,
             "latency_seconds": max(elapsed, 1e-9),
             "input_tokens": inp,
             "output_tokens": out,
@@ -334,12 +338,13 @@ def run_one(
             "note": (
                 f"judge={mode};response_sha256={_digest(parsed['response_text'])};"
                 "list_price_estimate_not_invoice"
+                + (";provider_status=refusal" if refused else "")
             ),
         })
         evaluate_plan(plan, [*previous, row])
         _write_line(path, row)
         return {
-            "recorded": True, "run_id": run_id, "outcome": verdict["outcome"],
+            "recorded": True, "run_id": run_id, "outcome": outcome,
             "latency_seconds": row["latency_seconds"],
             "estimated_cost_usd": row["estimated_cost_usd"],
             "billed_cost_usd": None,
