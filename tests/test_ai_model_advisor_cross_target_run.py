@@ -265,3 +265,38 @@ def test_cross_target_cli_apply_writes_one_atomic_pair(
     assert report["cross_target_execution"]["side_targets"]["A"]["host"] == (
         "hive_agent_loop"
     )
+
+
+@pytest.mark.parametrize(("mode", "content"), [("json-equal", "not-json"), ("contains", "\n")])
+def test_unusable_expected_output_is_rejected_before_a_call(
+    tmp_path: Path, monkeypatch, capsys, mode, content
+) -> None:
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(_plan()), encoding="utf-8")
+    expected_path = tmp_path / "expected.txt"
+    expected_path.write_text(content, encoding="utf-8")
+    feedback_path = tmp_path / "feedback.jsonl"
+    calls = []
+
+    def execute(payload: dict) -> dict:
+        calls.append(payload["side"])
+        return {
+            "schema_version": 1,
+            "applied_configuration": payload["configuration"],
+            "outcome": "partial",
+            "response_text": "42",
+        }
+
+    monkeypatch.setattr(
+        "tools.ai_model_advisor.cross_target_run_cli.build_side_dispatch_executor",
+        lambda plan, timeout_seconds: execute,
+    )
+    options = [
+        "--plan", str(plan_path), "--experiment-id", "exp-overhead",
+        "--feedback", str(feedback_path), "--task", "Return exactly 42.",
+        "--expected-output-file", str(expected_path), "--expected-output-mode", mode, "--apply",
+    ]
+    assert main(options) != 0
+    assert "expected" in capsys.readouterr().err
+    assert calls == []
+    assert not feedback_path.exists()
