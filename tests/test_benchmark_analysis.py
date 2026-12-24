@@ -5,6 +5,8 @@ import sys
 import pytest
 
 from ai_model_advisor.benchmark_analysis import analyze_results
+from ai_model_advisor.benchmark_analysis import main as analysis_main
+from ai_model_advisor.experiment_protocol import main as protocol_main
 from ai_model_advisor.experiment_protocol import make_plan
 
 
@@ -134,3 +136,29 @@ def test_provider_only_comparison_is_a_single_factor():
     assert report["comparison_scope"] == {
         "type": "isolated_provider", "changed_fields": ["provider"],
     }
+
+
+@pytest.mark.parametrize("command", ["analysis", "protocol"])
+@pytest.mark.parametrize("content", ["held-0", {"held-0": True}, ["train-9", 7], None])
+def test_training_task_ids_must_be_a_list_of_ids(tmp_path, command, content):
+    """A JSON string became a set of letters, and the leakage check then passed."""
+    plan, rows = make_data()
+    files = {name: tmp_path / name for name in ("plan.json", "rows.jsonl", "ids.json", "out.json")}
+    files["plan.json"].write_text(json.dumps(plan), encoding="utf-8")
+    files["rows.jsonl"].write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    options = [
+        "--plan", str(files["plan.json"]), "--observations", str(files["rows.jsonl"]),
+        "--training-task-ids", str(files["ids.json"]), "--output", str(files["out.json"]),
+    ]
+    run = analysis_main if command == "analysis" else (
+        lambda argv: protocol_main(["evaluate", *argv])
+    )
+    files["ids.json"].write_text(json.dumps(content), encoding="utf-8")
+    with pytest.raises(ValueError, match="training"):
+        run(options)
+    files["ids.json"].write_text('["held-0"]', encoding="utf-8")
+    with pytest.raises(ValueError, match="leakage"):
+        run(options)
+    assert not files["out.json"].exists()
+    files["ids.json"].write_text('["train-9"]', encoding="utf-8")
+    assert run(options) == 0

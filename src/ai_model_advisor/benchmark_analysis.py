@@ -15,7 +15,7 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-from .experiment_protocol import OUTCOME_SCORE, evaluate_plan
+from .experiment_protocol import OUTCOME_SCORE, evaluate_plan, read_training_task_ids
 
 Z_95 = 1.959963984540054
 MIN_DIRECTIONAL_PAIRS = 20
@@ -301,10 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in Path(args.observations).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    extra = (
-        set(json.loads(Path(args.training_task_ids).read_text(encoding="utf-8")))
-        if args.training_task_ids else None
-    )
+    extra = read_training_task_ids(args.training_task_ids) if args.training_task_ids else None
     report = analyze_results(
         plan,
         rows,
