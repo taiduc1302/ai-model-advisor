@@ -78,6 +78,8 @@ def fixtures(
             raise BenchmarkRunnerError("oracle fixture must contain strings")
         if item["task_id"] in expected or item["mode"] not in MODES:
             raise BenchmarkRunnerError("duplicate oracle check or unsupported mode")
+        if item["mode"] == "contains" and not item["expected"].strip():
+            raise BenchmarkRunnerError("contains check needs a nonblank expected text")
         if item["mode"] == "json-equal":
             try:
                 json.loads(item["expected"])

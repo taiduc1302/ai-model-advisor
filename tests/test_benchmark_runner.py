@@ -13,6 +13,10 @@ from ai_model_advisor.benchmark_runner import (
     run_one,
 )
 from ai_model_advisor.experiment_protocol import evaluate_plan, make_plan
+from tools.ai_model_advisor.expected_output_judge import (
+    ExpectedOutputJudgeError,
+    judge_expected_output,
+)
 from tools.ai_model_advisor.registry import ModelRegistry
 
 
@@ -267,3 +271,17 @@ def test_unfinished_openai_response_requires_manual_review(tmp_path, monkeypatch
         )
     assert not path.exists()
     assert path.with_name(path.name + ".attempts.jsonl").exists()
+
+
+@pytest.mark.parametrize("expected", ["", "  \n"])
+def test_blank_contains_check_is_rejected(expected):
+    """An empty string is part of every answer, so every answer counted as a success."""
+    plan, tasks, oracle = setup()
+    oracle["checks"][0].update(mode="contains", expected=expected)
+    with pytest.raises(BenchmarkRunnerError, match="contains check"):
+        fixtures(plan, tasks, oracle)
+    with pytest.raises(ExpectedOutputJudgeError, match="contains"):
+        judge_expected_output(
+            {"adapter_result": {"response_text": "wrong answer"}},
+            expected=expected, mode="contains",
+        )

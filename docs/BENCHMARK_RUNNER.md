@@ -13,7 +13,7 @@ per invocation**. A preview is offline and is the default.
 3. Make \`oracle.json\` containing \`schema_version: 1\`, the plan's
    \`evaluator_id\` and \`checks\`, one per task. A check has \`task_id\`,
    \`expected\` and \`mode\`: \`exact\`, \`strip-exact\`, \`contains\`,
-   or \`json-equal\`.
+   or \`json-equal\`. A \`contains\` check needs a nonblank \`expected\` text.
 4. Preview a run:
 
 \`\`\`bash
