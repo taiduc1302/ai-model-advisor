@@ -30,9 +30,24 @@ def _anthropic_payload(effort: str = "default") -> dict[str, object]:
 
 def test_registry_includes_current_haiku_fast_tier():
     registry = ModelRegistry(REGISTRY)
+    haiku = next(model for model in registry.models if model.label == "Claude Haiku 5.5")
+
+    assert haiku.model_id == "claude-haiku-5-5"
+    assert haiku.status == "active"
+    assert haiku.context_tokens == 1_000_000
+    assert haiku.max_output_tokens == 128_000
+    assert haiku.input_usd_per_mtok == 0.1
+    assert haiku.output_usd_per_mtok == 0.5
+    assert haiku.efforts == ("low", "medium", "high", "xhigh", "max")
+    assert haiku.default_effort == "medium"
+
+
+def test_registry_keeps_haiku_4_5_without_effort_control():
+    registry = ModelRegistry(REGISTRY)
     haiku = next(model for model in registry.models if model.label == "Claude Haiku 4.5")
 
     assert haiku.model_id == "claude-haiku-4-5-20251001"
+    assert haiku.status == "previous"
     assert haiku.context_tokens == 200_000
     assert haiku.max_output_tokens == 64_000
     assert haiku.input_usd_per_mtok == 1.0
@@ -116,6 +131,6 @@ def test_cost_sensitive_anthropic_routine_can_choose_haiku():
         top_n=4,
     )
 
-    assert recommendations[0].model_id == "claude-haiku-4-5-20251001"
-    assert recommendations[0].effort == "default"
+    assert recommendations[0].model_id == "claude-haiku-5-5"
+    assert recommendations[0].effort == "low"
     assert recommendations[0].execution_mode == "single"

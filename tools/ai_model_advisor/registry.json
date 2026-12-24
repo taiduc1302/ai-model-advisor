@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "as_of": "2026-10-06",
+  "as_of": "2026-12-23",
   "policy": {
     "source_priority": [
       "official_provider_docs",
@@ -19,6 +19,30 @@
       "provider": "anthropic",
       "url": "https://platform.claude.com/docs/en/models/overview",
       "kind": "catalog"
+    },
+    {
+      "id": "anthropic_fable_5_2",
+      "provider": "anthropic",
+      "url": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+      "kind": "model"
+    },
+    {
+      "id": "anthropic_opus_5_6",
+      "provider": "anthropic",
+      "url": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+      "kind": "model"
+    },
+    {
+      "id": "anthropic_sonnet_5_6",
+      "provider": "anthropic",
+      "url": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview",
+      "kind": "model"
+    },
+    {
+      "id": "anthropic_haiku_5_5",
+      "provider": "anthropic",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+      "kind": "model"
     },
     {
       "id": "anthropic_fable_5_1",
@@ -42,6 +66,12 @@
       "id": "anthropic_dynamic_workflows",
       "provider": "anthropic",
       "url": "https://platform.claude.com/cookbook/claude-agent-sdk-08-dynamic-workflows",
+      "kind": "execution"
+    },
+    {
+      "id": "claude_code_model_config",
+      "provider": "anthropic",
+      "url": "https://code.claude.com/docs/en/model-config",
       "kind": "execution"
     },
     {
@@ -341,9 +371,173 @@
     },
     {
       "provider": "anthropic",
+      "model_id": "claude-fable-5-2",
+      "label": "Claude Fable 5.2",
+      "status": "active",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 8,
+      "output_usd_per_mtok": 40,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "high",
+      "execution_modes": [
+        "single",
+        "subagents",
+        "dynamic_workflow",
+        "ultracode"
+      ],
+      "capabilities": {
+        "reasoning": 5,
+        "coding": 5,
+        "agentic": 5,
+        "long_horizon": 5,
+        "ambiguity": 5,
+        "speed": 2,
+        "cost_efficiency": 1.5
+      },
+      "source_ids": [
+        "anthropic_models_overview",
+        "anthropic_fable_5_2",
+        "anthropic_effort",
+        "anthropic_dynamic_workflows",
+        "claude_code_model_config"
+      ],
+      "notes": "Anthropic escalation model for demanding reasoning and long-horizon agentic work."
+    },
+    {
+      "provider": "anthropic",
+      "model_id": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
+      "status": "active",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 4,
+      "output_usd_per_mtok": 20,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "subagents",
+        "dynamic_workflow",
+        "ultracode"
+      ],
+      "capabilities": {
+        "reasoning": 4.9,
+        "coding": 4.9,
+        "agentic": 4.9,
+        "long_horizon": 4.8,
+        "ambiguity": 4.8,
+        "speed": 3.5,
+        "cost_efficiency": 4
+      },
+      "source_ids": [
+        "anthropic_models_overview",
+        "anthropic_opus_5_6",
+        "anthropic_effort",
+        "anthropic_dynamic_workflows",
+        "claude_code_model_config"
+      ],
+      "notes": "Anthropic's starting point for most workloads: long-running agentic coding and knowledge work."
+    },
+    {
+      "provider": "anthropic",
+      "model_id": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
+      "status": "active",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 2,
+      "output_usd_per_mtok": 10,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "subagents",
+        "dynamic_workflow",
+        "ultracode"
+      ],
+      "capabilities": {
+        "reasoning": 4.7,
+        "coding": 4.9,
+        "agentic": 4.7,
+        "long_horizon": 4.4,
+        "ambiguity": 4.5,
+        "speed": 5,
+        "cost_efficiency": 4.8
+      },
+      "source_ids": [
+        "anthropic_models_overview",
+        "anthropic_sonnet_5_6",
+        "anthropic_effort",
+        "anthropic_dynamic_workflows",
+        "claude_code_model_config"
+      ],
+      "notes": "Fast Claude tier for well-scoped coding, agent and enterprise work."
+    },
+    {
+      "provider": "anthropic",
+      "model_id": "claude-haiku-5-5",
+      "label": "Claude Haiku 5.5",
+      "status": "active",
+      "context_tokens": 1000000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 0.1,
+      "output_usd_per_mtok": 0.5,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "subagents",
+        "dynamic_workflow",
+        "ultracode"
+      ],
+      "capabilities": {
+        "reasoning": 3.8,
+        "coding": 4,
+        "agentic": 3.6,
+        "long_horizon": 3.2,
+        "ambiguity": 3.5,
+        "speed": 5,
+        "cost_efficiency": 5
+      },
+      "source_ids": [
+        "anthropic_models_overview",
+        "anthropic_haiku_5_5",
+        "anthropic_effort",
+        "anthropic_dynamic_workflows",
+        "claude_code_model_config"
+      ],
+      "notes": "Fastest and cheapest Claude tier for high-volume, latency-sensitive work. Prompts over 100,000 tokens cost 0.50 / 2.50 USD per million tokens."
+    },
+    {
+      "provider": "anthropic",
       "model_id": "claude-fable-5-1",
       "label": "Claude Fable 5.1",
-      "status": "active",
+      "status": "previous",
       "context_tokens": 1000000,
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 10,
@@ -377,13 +571,13 @@
         "anthropic_effort",
         "anthropic_dynamic_workflows"
       ],
-      "notes": "Anthropic escalation model for demanding reasoning and long-horizon agentic work."
+      "notes": "Still available; Anthropic lists it as a legacy model and points to Claude Fable 5.2."
     },
     {
       "provider": "anthropic",
       "model_id": "claude-opus-5-5",
       "label": "Claude Opus 5.5",
-      "status": "active",
+      "status": "previous",
       "context_tokens": 1000000,
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 4,
@@ -417,13 +611,13 @@
         "anthropic_effort",
         "anthropic_dynamic_workflows"
       ],
-      "notes": "Current Anthropic general high-end starting point below Fable 5.1."
+      "notes": "Still available; Anthropic lists it as a legacy model and points to Claude Opus 5.6."
     },
     {
       "provider": "anthropic",
       "model_id": "claude-sonnet-5-5",
       "label": "Claude Sonnet 5.5",
-      "status": "active",
+      "status": "previous",
       "context_tokens": 1000000,
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 2,
@@ -457,13 +651,13 @@
         "anthropic_effort",
         "anthropic_dynamic_workflows"
       ],
-      "notes": "Current fast Claude 5.5 tier for strong coding and general professional workloads."
+      "notes": "Still available; Anthropic lists it as a legacy model and points to Claude Sonnet 5.6."
     },
     {
       "provider": "anthropic",
       "model_id": "claude-haiku-4-5-20251001",
       "label": "Claude Haiku 4.5",
-      "status": "active",
+      "status": "previous",
       "context_tokens": 200000,
       "max_output_tokens": 64000,
       "input_usd_per_mtok": 1,
@@ -488,7 +682,7 @@
         "anthropic_models_overview",
         "anthropic_model_ids"
       ],
-      "notes": "Fastest current Claude tier; effort control is not supported."
+      "notes": "Still available; Anthropic lists it as a legacy model and points to Claude Haiku 5.5. Effort control is not supported."
     },
     {
       "provider": "anthropic",

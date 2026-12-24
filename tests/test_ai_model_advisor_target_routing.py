@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,13 @@ def test_target_provider_filter_intersects_with_target_capabilities() -> None:
 
 
 def test_haiku_provider_default_effort_survives_target_filter() -> None:
+    # Every current model has effort control. Claude Haiku 4.5 is the one registry
+    # entry without it, so treat it as current here.
+    registry = ModelRegistry(REGISTRY)
+    registry.models = tuple(
+        replace(model, status="active") if model.model_id == "claude-haiku-4-5-20251001" else model
+        for model in registry.models
+    )
     workload = WorkloadProfile(
         coding=1.0,
         reasoning=1.0,
@@ -103,11 +111,11 @@ def test_haiku_provider_default_effort_survives_target_filter() -> None:
         activity_count=20,
     )
     recommendations = recommend_for_target(
-        _engine(),
+        RecommendationEngine(registry),
         workload,
         "provider_api",
         providers=["anthropic"],
-        top_n=4,
+        top_n=8,
     )
     haiku = next(item for item in recommendations if item.model_id == "claude-haiku-4-5-20251001")
 

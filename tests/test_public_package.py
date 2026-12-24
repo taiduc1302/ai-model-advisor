@@ -73,15 +73,15 @@ def test_current_registry_defaults_to_latest_models() -> None:
 
     advisor = ama.Advisor()
     current_ids = {model.model_id for model in advisor.models()}
-    assert advisor.registry_as_of == "2026-10-06"
+    assert advisor.registry_as_of == "2026-12-23"
     assert {"gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"} <= current_ids
-    assert {"claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5"} <= current_ids
+    assert {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"} <= current_ids
     assert "gpt-5.6-sol" not in current_ids
-    assert "claude-opus-5" not in current_ids
+    assert "claude-opus-5-5" not in current_ids
 
     historical_ids = {model.model_id for model in advisor.models(include_previous=True)}
     assert "gpt-5.6-sol" in historical_ids
-    assert "claude-opus-5" in historical_ids
+    assert "claude-opus-5-5" in historical_ids
 
 
 def test_recommend_task_builds_profile_and_returns_current_candidate() -> None:
