@@ -113,6 +113,31 @@ def test_oversized_post_is_rejected(local_server):
     assert status == 413
 
 
+@pytest.mark.parametrize("path,body,headers,status,message", [
+    ("/api/decide", {"task": "x" * 60000, "provider": "all", "priority": "balanced"},
+     None, 413, "too large"),
+    ("/api/decide", {"task": "test", "provider": "all", "priority": "balanced"},
+     {"Origin": "http://evil.example"}, 403, "Cross-origin"),
+    ("/api/decide", {"task": "test", "provider": "all", "priority": "balanced"},
+     {"Content-Type": "text/plain"}, 415, "send JSON"),
+    ("/api/decide", {"task": "test", "provider": "all", "priority": "balanced"},
+     {"Host": "evil.example"}, 403, "local requests"),
+    ("/missing", {"task": "test"}, None, 404, "not found"),
+])
+def test_rejected_post_always_delivers_its_reply(
+    local_server, path, body, headers, status, message
+):
+    """Windows resets a connection that is closed with unread input.
+
+    The client then loses the status and message, so the browser can only say
+    "Failed to fetch". Repeat each case because the loss depended on timing.
+    """
+    for _ in range(10):
+        code, reply, _ = request(local_server, "POST", path, body, headers=headers)
+        assert code == status
+        assert message in json.loads(reply)["error"]
+
+
 def test_design_reference_contract_in_existing_web_suite():
     """Execute the new UX contract as part of the existing, CI-selected web lane.
 
