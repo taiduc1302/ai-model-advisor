@@ -20,7 +20,7 @@
 
 The recommendation screenshot is **cropped**; it does not show the complete fallback, escalation and feedback sections. The [workflow diagram above](docs/media/ui-walkthrough.svg) explains those parts, using fictional values.
 
-**Image provenance:** Browser-rendered screenshots of the **`main` UI baseline** at `7a8056bad3dbd76ec5c6ea3592c47c3140cd1743`, captured in an isolated Chromium environment using *synthetic example API data*. The images demonstrate the interface layout, not a live provider benchmark or a fully verified packaged build. They are older than the comparison table ([PR #23](https://github.com/taiduc1302/ai-model-advisor/pull/23)) and the accessibility changes ([PR #25](https://github.com/taiduc1302/ai-model-advisor/pull/25)), so the current page looks different.
+**Image provenance:** Browser-rendered screenshots of the **`main` UI baseline** at `7a8056bad3dbd76ec5c6ea3592c47c3140cd1743`, captured in an isolated Chromium environment using *synthetic example API data*. The images demonstrate the interface layout, not a live provider benchmark or a fully verified packaged build. They are older than the comparison table ([PR #23](https://github.com/taiduc1302/ai-model-advisor/pull/23)), so the current page looks different. The display and accessibility changes of [PR #25](https://github.com/taiduc1302/ai-model-advisor/pull/25) are not in them either.
 
 ## Try the web interface locally
 
