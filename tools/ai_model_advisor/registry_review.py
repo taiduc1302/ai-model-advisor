@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 ISSUE_TITLE = "Model registry: review unregistered source signals"
+CHECKLIST_HEADING = "### Review checklist"
 
 
 def review_signals(report: dict[str, Any]) -> list[str]:
@@ -39,6 +40,14 @@ def review_signals(report: dict[str, Any]) -> list[str]:
     return sorted(result, key=str.casefold)
 
 
+def listed_signals(body: str) -> list[str]:
+    """Return the names on an open review issue, escaped as they are there."""
+    names, heading, _ = body.partition(CHECKLIST_HEADING)
+    if not heading:
+        return []
+    return [line[2:].strip() for line in names.splitlines() if line.startswith("- ")]
+
+
 def issue_body(signals: list[str]) -> str:
     if not signals:
         raise ValueError("Cannot create a review issue without signals")
@@ -50,7 +59,7 @@ def issue_body(signals: list[str]) -> str:
         "Review official model IDs, availability, capabilities, pricing, "
         "and source evidence before updating the registry.\n\n"
         f"{items}\n\n"
-        "### Review checklist\n\n"
+        f"{CHECKLIST_HEADING}\n\n"
         "- [ ] Confirm the identity and official source of every signal\n"
         "- [ ] Distinguish historical labels/aliases from real new releases\n"
         "- [ ] Update registry and source baseline only after verification\n"
@@ -68,9 +77,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--body", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--open-issue", type=Path,
+        help="body of the review issue that is still open; its names stay on the list",
+    )
     args = parser.parse_args(argv)
     report = json.loads(args.report.read_text(encoding="utf-8"))
     signals = review_signals(report)
+    if signals and args.open_issue:
+        earlier = listed_signals(args.open_issue.read_text(encoding="utf-8"))
+        signals = sorted({*signals, *earlier}, key=str.casefold)
     args.body.parent.mkdir(parents=True, exist_ok=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.body.write_text(issue_body(signals) if signals else "", encoding="utf-8")

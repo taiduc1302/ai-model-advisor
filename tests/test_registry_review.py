@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from tools.ai_model_advisor.registry_review import issue_body, review_signals
+from tools.ai_model_advisor.registry_review import issue_body, main, review_signals
 
 
 def test_review_normalizes_and_deduplicates_untrusted_signals():
@@ -36,6 +36,27 @@ def test_issue_requires_review_and_preserves_human_gate():
     assert "do not auto-promote models" in body
     with pytest.raises(ValueError, match="without signals"):
         issue_body([])
+
+
+def test_open_issue_keeps_the_names_of_earlier_alerts(tmp_path):
+    """Each weekly alert used to overwrite the open issue, so older names were lost."""
+    scan, issue = tmp_path / "scan.json", tmp_path / "open-issue.md"
+    body, output = tmp_path / "issue.md", tmp_path / "review.json"
+    issue.write_bytes(issue_body(["GPT-6.3 Astra", "Claude Sonnet 5.6"]).replace("\n", "\r\n").encode("utf-8"))
+    scan.write_text(json.dumps({
+        "new_unknown_signals": ["Claude Opus 5.6", "Claude Sonnet 5.6"]
+    }), encoding="utf-8")
+    args = ["--report", str(scan), "--body", str(body), "--output", str(output), "--open-issue", str(issue)]
+
+    assert main(args) == 0
+    assert body.read_text(encoding="utf-8") == issue_body(
+        ["Claude Opus 5.6", "Claude Sonnet 5.6", "GPT-6.3 Astra"]
+    )
+
+    # A person may have rewritten the issue: then only the new names are listed.
+    issue.write_text("Reviewed in part.\n- a note\n", encoding="utf-8")
+    assert main(args) == 0
+    assert "a note" not in body.read_text(encoding="utf-8")
 
 
 def test_cli_generates_stable_review_files(tmp_path):

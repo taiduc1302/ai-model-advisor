@@ -20,7 +20,14 @@ contains a newly observed model-like signal that the registry does not know.
 This keeps the monitor useful without turning normal documentation edits into
 noise.
 
+While the review issue is open, each alert adds its names to the list. Close the
+issue once every name is reviewed; the next alert then starts a new one.
+
 ## Baseline behavior
+
+The baseline is not a file in this repository. The workflow keeps it in the
+GitHub Actions cache and replaces it after every run, so a name is reported
+once.
 
 The first successful run initializes history and does not claim every existing
 unregistered-looking string is new.
