@@ -73,7 +73,8 @@ $("feedback-form").addEventListener("submit",async event=>{
  if(!outcome){$("feedback-status").textContent="Choose the outcome first.";return}
  const costText=$("feedback-cost").value.trim();
  const timeText=$("feedback-time").value.trim();
- const payload={decision_id:currentToken,configuration:$("feedback-model").value,outcome};
+ const token=currentToken;
+ const payload={decision_id:token,configuration:$("feedback-model").value,outcome};
  if(costText)payload.cost_usd=Number(costText);
  if(timeText)payload.latency_seconds=Number(timeText);
  const button=$("feedback-submit");button.disabled=true;
@@ -82,8 +83,13 @@ $("feedback-form").addEventListener("submit",async event=>{
   const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"Unable to save.");
+  if(currentToken!==token)return; // A newer recommendation is on screen: its form is not ours.
   currentToken=null;
   $("feedback-status").textContent="Saved locally. Your task text was not stored.";
   button.textContent="✓ Result saved";
- }catch(err){button.disabled=false;$("feedback-status").textContent=err.message||"Unable to save."}
+ }catch(err){
+  const reason=err.message||"Unable to save.";
+  if(currentToken!==token){$("feedback-status").textContent="The result for the previous recommendation was not saved: "+reason;return}
+  button.disabled=false;$("feedback-status").textContent=reason;
+ }
 });
