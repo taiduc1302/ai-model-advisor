@@ -81,6 +81,24 @@
       "kind": "catalog"
     },
     {
+      "id": "openai_gpt_6_3_astra",
+      "provider": "openai",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+      "kind": "model"
+    },
+    {
+      "id": "openai_gpt_6_2_sol",
+      "provider": "openai",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+      "kind": "model"
+    },
+    {
+      "id": "openai_gpt_6_1_terra",
+      "provider": "openai",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+      "kind": "model"
+    },
+    {
       "id": "openai_gpt_6_astra",
       "provider": "openai",
       "url": "https://developers.openai.com/api/docs/models/gpt-6-astra",
@@ -109,18 +127,24 @@
       "provider": "openai",
       "url": "https://developers.openai.com/api/docs/guides/latest-model",
       "kind": "mode"
+    },
+    {
+      "id": "openai_reasoning",
+      "provider": "openai",
+      "url": "https://developers.openai.com/api/docs/guides/reasoning",
+      "kind": "mode"
     }
   ],
   "models": [
     {
       "provider": "openai",
-      "model_id": "gpt-6-astra",
-      "label": "GPT-6 Astra",
+      "model_id": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
       "status": "active",
       "context_tokens": 1050000,
       "max_output_tokens": 128000,
-      "input_usd_per_mtok": 10,
-      "output_usd_per_mtok": 50,
+      "input_usd_per_mtok": 8,
+      "output_usd_per_mtok": 40,
       "efforts": [
         "low",
         "medium",
@@ -144,15 +168,16 @@
       },
       "source_ids": [
         "openai_models",
-        "openai_gpt_6_astra",
-        "openai_model_guidance"
+        "openai_gpt_6_3_astra",
+        "openai_model_guidance",
+        "openai_reasoning"
       ],
-      "notes": "Current OpenAI flagship for the most demanding reasoning, coding, computer-use, research, and professional work."
+      "notes": "OpenAI flagship for the hardest reasoning, coding, research and professional work."
     },
     {
       "provider": "openai",
-      "model_id": "gpt-6.1-sol",
-      "label": "GPT-6.1 Sol",
+      "model_id": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
       "status": "active",
       "context_tokens": 1050000,
       "max_output_tokens": 128000,
@@ -165,7 +190,6 @@
         "xhigh",
         "max"
       ],
-      "default_effort": "medium",
       "execution_modes": [
         "single",
         "chatgpt_work"
@@ -181,10 +205,50 @@
       },
       "source_ids": [
         "openai_models",
-        "openai_gpt_6_1_sol",
-        "openai_model_guidance"
+        "openai_gpt_6_2_sol",
+        "openai_model_guidance",
+        "openai_reasoning"
       ],
-      "notes": "Current OpenAI balanced flagship: near-Astra performance for complex work at substantially lower token prices."
+      "notes": "OpenAI model for everyday coding and agent work. OpenAI does not state its default effort; its guide starts new integrations at medium."
+    },
+    {
+      "provider": "openai",
+      "model_id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "status": "active",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 1,
+      "output_usd_per_mtok": 5,
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "chatgpt_work"
+      ],
+      "capabilities": {
+        "reasoning": 4.5,
+        "coding": 4.6,
+        "agentic": 4.5,
+        "long_horizon": 4.2,
+        "ambiguity": 4.2,
+        "speed": 4.2,
+        "cost_efficiency": 4.2
+      },
+      "source_ids": [
+        "openai_models",
+        "openai_gpt_6_1_terra",
+        "openai_model_guidance",
+        "openai_reasoning"
+      ],
+      "notes": "Fast OpenAI model for visual reasoning, computer use and writing."
     },
     {
       "provider": "openai",
@@ -226,6 +290,80 @@
     },
     {
       "provider": "openai",
+      "model_id": "gpt-6-astra",
+      "label": "GPT-6 Astra",
+      "status": "previous",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 10,
+      "output_usd_per_mtok": 50,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "chatgpt_work"
+      ],
+      "capabilities": {
+        "reasoning": 5,
+        "coding": 5,
+        "agentic": 5,
+        "long_horizon": 5,
+        "ambiguity": 5,
+        "speed": 2.5,
+        "cost_efficiency": 1.5
+      },
+      "source_ids": [
+        "openai_models",
+        "openai_gpt_6_astra",
+        "openai_model_guidance"
+      ],
+      "notes": "Still available; superseded by GPT-6.3 Astra."
+    },
+    {
+      "provider": "openai",
+      "model_id": "gpt-6.1-sol",
+      "label": "GPT-6.1 Sol",
+      "status": "previous",
+      "context_tokens": 1050000,
+      "max_output_tokens": 128000,
+      "input_usd_per_mtok": 2,
+      "output_usd_per_mtok": 10,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_effort": "medium",
+      "execution_modes": [
+        "single",
+        "chatgpt_work"
+      ],
+      "capabilities": {
+        "reasoning": 4.9,
+        "coding": 5,
+        "agentic": 4.9,
+        "long_horizon": 4.8,
+        "ambiguity": 4.8,
+        "speed": 4,
+        "cost_efficiency": 4.5
+      },
+      "source_ids": [
+        "openai_models",
+        "openai_gpt_6_1_sol",
+        "openai_model_guidance"
+      ],
+      "notes": "Still available; superseded by GPT-6.2 Sol."
+    },
+    {
+      "provider": "openai",
       "model_id": "gpt-6-sol",
       "label": "GPT-6 Sol",
       "status": "previous",
@@ -259,7 +397,7 @@
         "openai_gpt_6_sol",
         "openai_model_guidance"
       ],
-      "notes": "Still available, but OpenAI points users to GPT-6.1 Sol as the newer Sol model."
+      "notes": "Still available; superseded by GPT-6.2 Sol."
     },
     {
       "provider": "openai",
@@ -268,8 +406,8 @@
       "status": "previous",
       "context_tokens": 1050000,
       "max_output_tokens": 128000,
-      "input_usd_per_mtok": 4,
-      "output_usd_per_mtok": 20,
+      "input_usd_per_mtok": 5,
+      "output_usd_per_mtok": 30,
       "efforts": [
         "none",
         "low",
