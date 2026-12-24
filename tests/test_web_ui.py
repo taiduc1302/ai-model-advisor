@@ -166,3 +166,14 @@ def test_design_reference_contract_in_existing_web_suite():
     checks = run_path(str(Path(__file__).with_name("test_design_reference_ux.py")))
     checks["test_decision_comparison_semantics_and_no_duplicate_ids"]()
     checks["test_comparison_is_local_text_only_and_uses_no_new_api"]()
+
+
+def test_task_with_half_a_surrogate_pair_gets_an_answer(local_server):
+    """The answer repeats the task, could not be encoded, and became an error 400."""
+    task = "Fix the failing tests \ud800"
+    status, body, _ = request(
+        local_server, "POST", "/api/decide",
+        {"task": task, "provider": "all", "priority": "balanced"},
+    )
+    assert status == 200
+    assert json.loads(body)["decision"]["task"] == task

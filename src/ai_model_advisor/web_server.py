@@ -177,7 +177,8 @@ def make_server(
             self.wfile.write(body)
 
         def _json(self, status: int, payload: dict[str, Any]) -> None:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            # ASCII escapes: a task may hold half a surrogate pair, which UTF-8 cannot encode.
+            data = json.dumps(payload).encode("ascii")
             self._send(status, data, "application/json; charset=utf-8")
 
         def _reject(self, status: int, message: str) -> None:
