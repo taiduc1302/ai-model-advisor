@@ -144,19 +144,44 @@ def _write_line(path: Path, record: dict[str, Any]) -> None:
         raise
 
 
+if os.name == "nt":
+    import msvcrt
+
+    def _os_lock(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _os_unlock(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _os_lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _os_unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextmanager
 def _lock(path: Path) -> Iterator[None]:
+    """Hold an operating system lock, which ends with the process even if it is killed.
+
+    The lock file itself stays: removing it would let two runners lock two
+    different files of the same name.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = path.with_name(path.name + ".lock")
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        raise BenchmarkRunnerError("observation ledger is locked by another runner") from exc
-    try:
-        os.close(fd)
-        yield
+        try:
+            _os_lock(fd)
+        except OSError as exc:
+            raise BenchmarkRunnerError("observation ledger is locked by another runner") from exc
+        try:
+            yield
+        finally:
+            _os_unlock(fd)
     finally:
-        lock_path.unlink(missing_ok=True)
+        os.close(fd)
 
 
 def preview(

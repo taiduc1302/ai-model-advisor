@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from ai_model_advisor import benchmark_runner
 from ai_model_advisor.benchmark_runner import (
     BenchmarkRunnerError,
     fixtures,
@@ -327,3 +328,37 @@ def test_anthropic_refusal_is_recorded_as_a_failed_task(
     assert row["outcome"] == "failure"
     assert "provider_status=refusal" in row["note"]
     assert row["output_tokens"] == 3
+
+
+def test_ledger_lock_blocks_a_second_runner_but_not_a_later_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    plan, tasks, oracle = setup()
+    path = tmp_path / "runs.jsonl"
+    calls = []
+
+    def run():
+        return run_one(
+            plan, tasks, oracle, ModelRegistry(), run_id=plan["runs"][0]["run_id"],
+            observations_path=path, max_cost_usd=1, transport=fake_transport(calls),
+        )
+
+    with benchmark_runner._lock(path):
+        with pytest.raises(BenchmarkRunnerError, match="locked by another runner"):
+            run()
+    assert calls == []
+    assert run()["recorded"] is True
+    assert len(calls) == 1
+
+
+def test_ledger_is_free_again_after_a_runner_was_killed(tmp_path):
+    """The lock was a file that only a clean exit removed."""
+    path = tmp_path / "runs.jsonl"
+    killed = subprocess.run([
+        sys.executable, "-c",
+        "import os, sys; from ai_model_advisor.benchmark_runner import _lock\n"
+        "with _lock(__import__('pathlib').Path(sys.argv[1])): os._exit(9)",
+        str(path),
+    ])
+    assert killed.returncode == 9
+    with benchmark_runner._lock(path):
+        pass

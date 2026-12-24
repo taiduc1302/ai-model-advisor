@@ -46,7 +46,9 @@ python -m ai_model_advisor.experiment_protocol evaluate \
 - Before transport, the runner writes an append-only
   \`observations.jsonl.attempts.jsonl\` marker. A connection failure may already
   have incurred charges, so retries are refused until manually reconciled.
-  A lock prevents two local writers from processing the same ledger at once.
+  A lock prevents two local writers from processing the same ledger at once. The
+  operating system releases it when a runner ends or is killed; the empty
+  `observations.jsonl.lock` file stays and does not block a later run.
 - Provider errors never become fabricated failed benchmark tasks. A completed
   provider response with verifiable usage is independently checked using the
   deterministic expected-output oracle. The oracle is a limited proxy for
