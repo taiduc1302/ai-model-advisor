@@ -66,3 +66,33 @@ def test_switch_and_limit_together_make_exactly_one_call(cli):
     argv, calls = cli
     assert main([*argv, "--apply", "--max-cost-usd", "1"]) == 0
     assert len(calls) == 1
+
+
+PRICES = ("input_usd_per_mtok", "output_usd_per_mtok")
+
+
+@pytest.mark.parametrize("change", [
+    {name: None for name in PRICES},
+    {"input_usd_per_mtok": None},
+    {"output_usd_per_mtok": None},
+    {name: 0 for name in PRICES},
+    {name: -1 for name in PRICES},
+    {"output_usd_per_mtok": float("nan")},
+    {"output_usd_per_mtok": float("inf")},
+], ids=["no-prices", "no-input", "no-output", "zero", "negative", "nan", "infinite"])
+def test_model_without_a_usable_price_is_never_called(cli, tmp_path, change):
+    """A missing price is read as 0.0, so every positive limit looked sufficient."""
+    argv, calls = cli
+    raw = json.loads(DEFAULT_REGISTRY.read_text(encoding="utf-8"))
+    model = next(item for item in raw["models"] if item["model_id"] == "gpt-6-luna")
+    for name, value in change.items():
+        if value is None:
+            del model[name]
+        else:
+            model[name] = value
+    registry = tmp_path / "registry.json"
+    registry.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(BenchmarkRunnerError, match="no usable list price"):
+        main([*argv, "--registry", str(registry), "--apply", "--max-cost-usd", "1"])
+    assert calls == []
+    assert not (tmp_path / "runs.jsonl.attempts.jsonl").exists()

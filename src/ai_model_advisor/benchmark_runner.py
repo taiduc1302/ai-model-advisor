@@ -106,6 +106,12 @@ def _model(run: dict[str, Any], registry: ModelRegistry) -> Any:
     model = matches[0]
     if run["effort"] != "default" and run["effort"] not in model.efforts:
         raise BenchmarkRunnerError("reasoning effort unsupported by registry model")
+    # The registry reads a missing price as 0.0, which would pass every cost limit.
+    prices = (model.input_usd_per_mtok, model.output_usd_per_mtok)
+    if not all(math.isfinite(price) and price > 0 for price in prices):
+        raise BenchmarkRunnerError(
+            "registry model has no usable list price; the cost limit cannot be checked"
+        )
     return model
 
 

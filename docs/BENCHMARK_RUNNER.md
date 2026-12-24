@@ -39,6 +39,8 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   provider-side spending limit. It uses registry list prices and a conservative
   input-byte proxy. Actual charges and provider billing can differ. Set
   provider-side usage limits to prevent unexpected expense.
+- A registry model without a positive input and output list price is refused in
+  preview and apply, because its cost limit cannot be checked.
 - Output tokens are capped per API request (up to 8,192). No automatic batch
   run, automatic routing promotion or provider calls from CI.
 - Before transport, the runner writes an append-only
