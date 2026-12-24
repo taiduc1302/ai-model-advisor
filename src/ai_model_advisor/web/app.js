@@ -34,7 +34,7 @@ function render(response){
  $("feedback-form").reset();$("feedback-submit").disabled=false;$("feedback-submit").textContent="Save result locally";$("feedback-status").textContent="";$("empty").hidden=true;$("results").hidden=false;
  const p=d.primary;$("primary-name").textContent=p.label;$("primary-provider").textContent=p.provider.toUpperCase()+"  /  "+p.model_id;
  const chips=$("primary-chips");chips.replaceChildren();for(const text of [p.effort+" reasoning",p.execution_mode.replaceAll("_"," ")]){const n=document.createElement("span");n.className="chip";n.textContent=text;chips.appendChild(n)}
- $("primary-reason").textContent=(p.reasons||[]).slice(0,2).join(" ")||"Selected from the current model registry and workload profile.";
+ $("primary-reason").textContent=(p.reasons||[]).slice(0,2).map(text=>/[.!?]$/.test(text)?text:text+".").join(" ")||"Selected from the current model registry and workload profile.";
  $("primary-score").textContent="Routing score "+Number(p.score).toFixed(1);
  $("primary-confidence").textContent="Heuristic confidence "+Math.round(Number(p.confidence)*100)+"%";
  renderComparison(d);

@@ -95,3 +95,11 @@ await sendFeedback();
 console.log(JSON.stringify({failed, label: button.textContent, again: requests.length - count}));
 """)
     assert result == {"failed": ["Disk is full.", False], "label": "✓ Result saved", "again": 0}
+
+
+def test_reasons_are_separate_sentences():
+    result = run_page("""
+await recommend("first", ["High reasoning demand matches this tier", "History improves the score."]);
+console.log(JSON.stringify(element("primary-reason").textContent));
+""")
+    assert result == "High reasoning demand matches this tier. History improves the score."
