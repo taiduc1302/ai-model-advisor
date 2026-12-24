@@ -30,7 +30,11 @@ A source label by itself is NOT proof of a new public model.
 ## Branch hygiene
 
 On 2026-11-02 there were 20 branches: main, historical feature branches,
-and other docs/feat work. PR #18 (civil-ai-agent-kit) is open: protect its branch.
+and other docs/feat work. The verified merged ones were deleted on 2026-11-04 by a
+one-time workflow, which has since been removed; its guarded script is
+`tools/ai_model_advisor/prune_merged_branches.py`. PR #18 (civil-ai-agent-kit) was
+closed without a merge on 2026-11-03: its branch holds work that is nowhere else,
+so do not delete it as merged.
 
 Enable GitHub Settings > General > Pull Requests > Automatically delete head branches.
 Apply a main-branch ruleset requiring successful CI / core checks.

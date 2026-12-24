@@ -20,7 +20,7 @@
 
 The recommendation screenshot is **cropped**; it does not show the complete fallback, escalation and feedback sections. The [workflow diagram above](docs/media/ui-walkthrough.svg) explains those parts, using fictional values.
 
-**Image provenance:** Browser-rendered screenshots of the **`main` UI baseline** at `7a8056bad3dbd76ec5c6ea3592c47c3140cd1743`, captured in an isolated Chromium environment using *synthetic example API data*. The images demonstrate the interface layout, not a live provider benchmark or a fully verified packaged build. Baseline display/accessibility issues are being handled separately in [PR #25](https://github.com/taiduc1302/ai-model-advisor/pull/25). Screenshots can therefore differ from newer pending UX work.
+**Image provenance:** Browser-rendered screenshots of the **`main` UI baseline** at `7a8056bad3dbd76ec5c6ea3592c47c3140cd1743`, captured in an isolated Chromium environment using *synthetic example API data*. The images demonstrate the interface layout, not a live provider benchmark or a fully verified packaged build. They are older than the comparison table ([PR #23](https://github.com/taiduc1302/ai-model-advisor/pull/23)) and the accessibility changes ([PR #25](https://github.com/taiduc1302/ai-model-advisor/pull/25)), so the current page looks different.
 
 ## Try the web interface locally
 
@@ -145,8 +145,10 @@ See `MIGRATION.md` for extraction decisions and remaining cleanup.
 ## Freshness monitoring
 
 The **Model Registry Monitor** workflow is configured for weekly checks of official provider sources (subject to GitHub repository settings); it is not evidence that a scan has actually run. It carries a source-signal baseline forward through GitHub Actions
-cache, publishes a Markdown/JSON report, and fails only when a newly observed
-unregistered model-like signal appears on a source that already has history.
+cache and publishes a Markdown/JSON report. When a newly observed unregistered
+model-like signal appears on a source that already has history, it opens or
+updates one review issue; the run itself fails only on scan, artifact or
+issue-publication errors.
 A changed webpage fingerprint alone is not treated as proof that a model changed.
 
 
@@ -277,7 +279,7 @@ Analyze matched outcomes, pass rates, paired costs and latency, uncertainty and 
 
 ## Web interface (v0.17)
 
-After `pip install -e .`, run `ai-model-advisor-web` and open **http://127.0.0.1:8765**. Describe a task, choose Balanced/Quality/Cost/Speed and optionally filter the provider. View your primary recommendation, cheaper alternative, escalation and evidence. This web MVP is **local-only**, uses no external frontend CDN and does **not** call paid model APIs or save task text. It intentionally does not implement account management, deployment, history, or model comparison yet. See [Web UX](docs/WEB_UX.md).
+After `pip install -e .`, run `ai-model-advisor-web` and open **http://127.0.0.1:8765**. Describe a task, choose Balanced/Quality/Cost/Speed and optionally filter the provider. View your primary recommendation, cheaper alternative, escalation and evidence. This web MVP is **local-only**, uses no external frontend CDN and does **not** call paid model APIs or save task text. A table compares the configurations of one recommendation, and an outcome can be saved locally (see below). It intentionally does not implement account management, deployment, a task history, or a free comparison of any two models. See [Web UX](docs/WEB_UX.md).
 
 ## Local feedback (v0.18)
 
