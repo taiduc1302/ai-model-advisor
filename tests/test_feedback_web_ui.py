@@ -6,6 +6,7 @@ from importlib.resources import files
 
 import pytest
 
+from ai_model_advisor.api import Advisor
 from ai_model_advisor.web_server import make_server
 
 
@@ -112,3 +113,44 @@ def test_feedback_button_label_is_reset_for_each_recommendation():
     label = re.search(r'id="feedback-submit"[^>]*>([^<]+)<', page).group(1)
     render = script[script.index("function render("):script.index("function showError(")]
     assert f'$("feedback-submit").textContent="{label}"' in render
+
+
+def test_decision_waits_for_a_result_that_is_being_recorded(tmp_path):
+    """Recording swaps the evidence and the engine one after the other."""
+    recording, deciding = threading.Event(), threading.Event()
+    seen_half_way = []
+
+    class SlowAdvisor(Advisor):
+        def record_outcome(self, **values):
+            recording.set()
+            deciding.wait(timeout=0.5)  # Room for a decision that does not wait.
+            result = super().record_outcome(**values)
+            recording.clear()
+            return result
+
+        def decide_task(self, *args, **options):
+            deciding.set()
+            seen_half_way.append(recording.is_set())
+            return super().decide_task(*args, **options)
+
+    instance = make_server(port=0, advisor=SlowAdvisor(feedback=tmp_path / "rows.jsonl"))
+    thread = threading.Thread(target=instance.serve_forever, daemon=True)
+    thread.start()
+    try:
+        token = decide(instance)["decision_id"]
+        deciding.clear()
+        replies = []
+        saving = threading.Thread(target=lambda: replies.append(post(
+            instance, "/api/feedback",
+            {"decision_id": token, "configuration": "primary", "outcome": "success"},
+        )))
+        saving.start()
+        assert recording.wait(timeout=3)
+        decide(instance)
+        saving.join(timeout=3)
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join(timeout=3)
+    assert replies[0][0] == 200
+    assert seen_half_way == [False, False]

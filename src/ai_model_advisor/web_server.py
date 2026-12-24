@@ -264,12 +264,16 @@ def make_server(
                 if route == "/api/decide":
                     task, provider, priority = parse_decision_request(payload)
                     cost, latency = PRIORITIES[priority]
-                    decision = app.decide_task(
-                        task,
-                        providers=None if provider == "all" else (provider,),
-                        cost_sensitivity=cost,
-                        latency_sensitivity=latency,
-                    )
+                    # Recording a result replaces the evidence and then the engine.
+                    # Between the two, a decision would score with one and explain
+                    # with the other.
+                    with feedback_lock:
+                        decision = app.decide_task(
+                            task,
+                            providers=None if provider == "all" else (provider,),
+                            cost_sensitivity=cost,
+                            latency_sensitivity=latency,
+                        )
                     token = secrets.token_urlsafe(24)
                     now = time.monotonic()
                     with feedback_lock:
