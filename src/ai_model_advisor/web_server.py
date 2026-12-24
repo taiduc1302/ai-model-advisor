@@ -20,8 +20,9 @@ from urllib.parse import urlsplit
 from . import __version__
 from .api import Advisor
 
-MAX_BODY_BYTES = 16_384
 MAX_TASK_CHARS = 6_000
+# The form counts characters: in UTF-8 one takes up to 3 bytes. Plus the JSON around it.
+MAX_BODY_BYTES = MAX_TASK_CHARS * 3 + 1_024
 MAX_DISCARD_BYTES = 1_048_576
 DISCARD_TIMEOUT_SECONDS = 5
 DECISION_TTL_SECONDS = 24 * 60 * 60

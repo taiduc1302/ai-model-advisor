@@ -138,6 +138,22 @@ def test_rejected_post_always_delivers_its_reply(
         assert message in json.loads(reply)["error"]
 
 
+@pytest.mark.parametrize("character", ["a", "\u0436", "\u1ebf", "\u6d4b", "\u0e17"])
+def test_longest_task_the_form_allows_is_accepted(local_server, character):
+    """The form counts characters, the server counts bytes: any script must fit."""
+    body = json.dumps(
+        {"task": character * MAX_TASK_CHARS, "provider": "all", "priority": "balanced"},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    conn = http.client.HTTPConnection("127.0.0.1", local_server.server_port, timeout=5)
+    conn.request("POST", "/api/decide", body=body, headers={"Content-Type": "application/json"})
+    response = conn.getresponse()
+    result = json.loads(response.read())
+    conn.close()
+    assert response.status == 200
+    assert result["decision"]["task"] == character * MAX_TASK_CHARS
+
+
 def test_design_reference_contract_in_existing_web_suite():
     """Execute the new UX contract as part of the existing, CI-selected web lane.
 
