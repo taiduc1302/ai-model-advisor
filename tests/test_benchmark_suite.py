@@ -118,3 +118,12 @@ def test_cli_validation_and_build(tmp_path):
     )
     assert json.loads(proc.stdout)["manifest"]["safe_to_apply"] is False
     assert (tmp_path / "plan.json").exists()
+
+
+def test_minimum_pairs_must_be_reachable_with_the_holdout_set():
+    options = {"experiment_id": "pairs-001", "arm_a": A, "arm_b": B,
+               "environment_id": "direct-single-v1"}
+    report = build_bundle(load_catalog(), minimum_pairs=16, **options)
+    assert report["spec"]["minimum_pairs"] == 16
+    with pytest.raises(BenchmarkSuiteError, match="17.*only 16 holdout"):
+        build_bundle(load_catalog(), minimum_pairs=17, **options)

@@ -23,7 +23,8 @@ python -m ai_model_advisor.benchmark_suite build \
 The builder emits manifest.json, spec.json, plan.json, tasks.json and oracle.json.
 It checks unique prompts/IDs, per-category train/holdout coverage, model support,
 SHA-256 prompt identity and the v0.13 experimental plan format. It refuses to
-overwrite an existing bundle.
+overwrite an existing bundle. `--minimum-pairs` (default 5) must not be larger
+than the number of holdout tasks, so a small private catalog needs a lower value.
 
 By default it does **not** make API calls. Review each plan and run ID, then
 use the opt-in v0.14 benchmark runner if paid execution is desired. Results

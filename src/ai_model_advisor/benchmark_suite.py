@@ -166,6 +166,11 @@ def build_bundle(
         (item for item in catalog["tasks"] if item["split"] == "holdout"),
         key=lambda item: item["id"],
     )
+    if type(minimum_pairs) is int and minimum_pairs > len(held_out):
+        raise BenchmarkSuiteError(
+            f"minimum_pairs is {minimum_pairs}, but the catalog has only "
+            f"{len(held_out)} holdout tasks; the experiment could never be complete"
+        )
     task_payload = {
         "schema_version": 1,
         "tasks": [{"task_id": item["id"], "prompt": item["prompt"]} for item in held_out],
