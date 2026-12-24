@@ -1,6 +1,8 @@
 import http.client
 import json
+import re
 import threading
+from importlib.resources import files
 
 import pytest
 
@@ -100,3 +102,13 @@ def test_unknown_token_and_foreign_origin_denied(server):
     }, origin="https://evil.example")
     assert status == 403
     assert not path.exists()
+
+
+def test_feedback_button_label_is_reset_for_each_recommendation():
+    """After one saved result the button kept saying "Result saved" for the next one."""
+    web = files("ai_model_advisor").joinpath("web")
+    page = web.joinpath("index.html").read_text(encoding="utf-8")
+    script = web.joinpath("app.js").read_text(encoding="utf-8")
+    label = re.search(r'id="feedback-submit"[^>]*>([^<]+)<', page).group(1)
+    render = script[script.index("function render("):script.index("function showError(")]
+    assert f'$("feedback-submit").textContent="{label}"' in render

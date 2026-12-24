@@ -31,7 +31,7 @@ function render(response){
  const d=response.decision;current=d;currentToken=response.decision_id;
  const selection=$("feedback-model");selection.replaceChildren();
  for(const key of response.feedback_options||[]){const rec=d[key];if(!rec)continue;const option=document.createElement("option");option.value=key;option.textContent=(key.replaceAll("_"," ")+" — "+rec.label+" / "+rec.effort);selection.appendChild(option)}
- $("feedback-form").reset();$("feedback-submit").disabled=false;$("feedback-status").textContent="";$("empty").hidden=true;$("results").hidden=false;
+ $("feedback-form").reset();$("feedback-submit").disabled=false;$("feedback-submit").textContent="Save result locally";$("feedback-status").textContent="";$("empty").hidden=true;$("results").hidden=false;
  const p=d.primary;$("primary-name").textContent=p.label;$("primary-provider").textContent=p.provider.toUpperCase()+"  /  "+p.model_id;
  const chips=$("primary-chips");chips.replaceChildren();for(const text of [p.effort+" reasoning",p.execution_mode.replaceAll("_"," ")]){const n=document.createElement("span");n.className="chip";n.textContent=text;chips.appendChild(n)}
  $("primary-reason").textContent=(p.reasons||[]).slice(0,2).join(" ")||"Selected from the current model registry and workload profile.";
