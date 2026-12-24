@@ -154,3 +154,11 @@ def test_decision_waits_for_a_result_that_is_being_recorded(tmp_path):
         thread.join(timeout=3)
     assert replies[0][0] == 200
     assert seen_half_way == [False, False]
+
+
+def test_feedback_selects_are_not_held_at_the_height_of_the_provider_select():
+    """43px minus border and 11px padding leaves 19px, less than one line of 16px text."""
+    css = files("ai_model_advisor").joinpath("web", "app.css").read_text(encoding="utf-8")
+    rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", css))
+    assert "height:43px" in rules["select"]
+    assert "height:auto" in rules[".feedback-panel select"].split(";")
