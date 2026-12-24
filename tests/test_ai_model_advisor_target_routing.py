@@ -51,12 +51,14 @@ def test_hive_target_recomputes_best_configuration_inside_executable_modes() -> 
         _broad_parallel_workload(),
         "hive",
         providers=["anthropic"],
-        top_n=4,
+        top_n=20,
     )
 
     assert recommendations
     assert all(item.execution_mode == "single" for item in recommendations)
-    assert any(item.model_id == "claude-sonnet-5" for item in recommendations)
+    assert {item.model_id for item in recommendations} == {
+        model.model_id for model in ModelRegistry(REGISTRY).candidates(providers=["anthropic"])
+    }
     assert all(item.preferred_execution_mode == "single" for item in recommendations)
 
 
