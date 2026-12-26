@@ -37,4 +37,12 @@ Additional Chromium interactive checks: skip link first Tab stop, Enter targets 
 - Real Playwright + axe-core automated WCAG scan, screen-reader review and native Windows/Edge forced-colors regression. Forced-colors was tested by Chromium emulation only.
 - End-to-end and accessibility checks of PR #23 together with these changes: PR #23 remains independent.
 
-**Status: Draft; not approved for merge.** Do not misinterpret passing isolated Chromium tests as full QA or WCAG certification.
+**Status on 2026-11-19: Draft; not approved for merge.** Do not misinterpret passing isolated Chromium tests as full QA or WCAG certification.
+
+## Update of 2026-12-26
+
+These changes were joined with PR #23 and the other changes of December. Of the gaps above:
+
+- **Closed:** the packaged app over real HTTP with its Content Security Policy, in headless Microsoft Edge 159 on Windows 11, at 320, 390, 768 and 1440 px: success, failure, feedback, keyboard only, forced colours. 154 checks, 0 failed (2026-12-24, on the files of commit `4a172aa`; the page has not changed since).
+- **Closed:** the whole test suite, 549 passed, 7 skipped, 0 failed (2026-12-26, Windows 11, Python 3.11, commit `db9c305`).
+- **Still not tested:** an axe-core scan, a screen reader, a person at the keyboard, and the real Windows contrast themes. Forced colours were emulated by the browser.
