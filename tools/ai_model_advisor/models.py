@@ -5,6 +5,15 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class LongPromptPrice:
+    """List price of the whole request once its input is longer than the limit."""
+
+    above_input_tokens: int
+    input_usd_per_mtok: float
+    output_usd_per_mtok: float
+
+
+@dataclass(frozen=True)
 class ModelProfile:
     provider: str
     model_id: str
@@ -20,6 +29,16 @@ class ModelProfile:
     capabilities: dict[str, float]
     source_ids: tuple[str, ...] = ()
     notes: str = ""
+    long_prompt: LongPromptPrice | None = None
+
+    def list_price_usd(self, input_tokens: int, output_tokens: int) -> float:
+        """List price of one request, without discounts for cached or batched tokens."""
+        price: ModelProfile | LongPromptPrice = self
+        if self.long_prompt and input_tokens > self.long_prompt.above_input_tokens:
+            price = self.long_prompt
+        return (
+            input_tokens * price.input_usd_per_mtok + output_tokens * price.output_usd_per_mtok
+        ) / 1_000_000
 
     @property
     def cost_efficiency(self) -> float:

@@ -39,6 +39,9 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   provider-side spending limit. It uses registry list prices and a conservative
   input-byte proxy. Actual charges and provider billing can differ. Set
   provider-side usage limits to prevent unexpected expense.
+- Some providers bill the whole request at a higher price once the prompt is
+  long. The preflight and the recorded estimate use that price from the
+  registry (`long_prompt`); the preflight counts every prompt byte as a token.
 - A registry model without a positive input and output list price is refused in
   preview and apply, because its cost limit cannot be checked.
 - Output tokens are capped per API request (up to 8,192). No automatic batch

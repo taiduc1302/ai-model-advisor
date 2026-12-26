@@ -236,10 +236,7 @@ def preview(
         if not any(row["run_id"] == first["run_id"] for row in current):
             raise BenchmarkRunnerError("first scheduled arm has no recorded result")
     prompt_bytes = len(prompts[run["task_id"]].encode("utf-8"))
-    reserve = (
-        prompt_bytes * model.input_usd_per_mtok
-        + max_output_tokens * model.output_usd_per_mtok
-    ) / 1_000_000
+    reserve = model.list_price_usd(prompt_bytes, max_output_tokens)
     return {
         "schema_version": 1,
         "run_id": run_id,
@@ -351,10 +348,7 @@ def run_one(
         refused = run["provider"] == "anthropic" and parsed["provider_status"] == "refusal"
         outcome = "failure" if refused else verdict["outcome"]
         model = _model(run, registry)
-        cost_estimate = (
-            inp * model.input_usd_per_mtok
-            + out * model.output_usd_per_mtok
-        ) / 1_000_000
+        cost_estimate = model.list_price_usd(inp, out)
         row = {
             key: run[key]
             for key in (

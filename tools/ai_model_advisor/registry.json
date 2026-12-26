@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "as_of": "2026-12-23",
+  "as_of": "2026-12-26",
   "policy": {
     "source_priority": [
       "official_provider_docs",
@@ -145,6 +145,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 8,
       "output_usd_per_mtok": 40,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 16,
+        "output_usd_per_mtok": 60
+      },
       "efforts": [
         "low",
         "medium",
@@ -183,6 +188,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 2,
       "output_usd_per_mtok": 10,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 15
+      },
       "efforts": [
         "low",
         "medium",
@@ -220,6 +230,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 1,
       "output_usd_per_mtok": 5,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 2,
+        "output_usd_per_mtok": 7.5
+      },
       "efforts": [
         "none",
         "low",
@@ -259,6 +274,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 0.1,
       "output_usd_per_mtok": 0.5,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 0.2,
+        "output_usd_per_mtok": 0.75
+      },
       "efforts": [
         "none",
         "low",
@@ -297,6 +317,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 10,
       "output_usd_per_mtok": 50,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 20,
+        "output_usd_per_mtok": 75
+      },
       "efforts": [
         "low",
         "medium",
@@ -334,6 +359,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 2,
       "output_usd_per_mtok": 10,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 15
+      },
       "efforts": [
         "low",
         "medium",
@@ -371,6 +401,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 2,
       "output_usd_per_mtok": 10,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 15
+      },
       "efforts": [
         "none",
         "low",
@@ -408,6 +443,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 5,
       "output_usd_per_mtok": 30,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 10,
+        "output_usd_per_mtok": 45
+      },
       "efforts": [
         "none",
         "low",
@@ -444,6 +484,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 2,
       "output_usd_per_mtok": 12,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 18
+      },
       "efforts": [
         "none",
         "low",
@@ -480,6 +525,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 0.2,
       "output_usd_per_mtok": 1.2,
+      "long_prompt": {
+        "above_input_tokens": 272000,
+        "input_usd_per_mtok": 0.4,
+        "output_usd_per_mtok": 1.8
+      },
       "efforts": [
         "none",
         "low",
@@ -639,6 +689,11 @@
       "max_output_tokens": 128000,
       "input_usd_per_mtok": 0.1,
       "output_usd_per_mtok": 0.5,
+      "long_prompt": {
+        "above_input_tokens": 100000,
+        "input_usd_per_mtok": 0.5,
+        "output_usd_per_mtok": 2.5
+      },
       "efforts": [
         "low",
         "medium",
