@@ -278,6 +278,14 @@ def _read_json(path: str) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def read_training_task_ids(path: str) -> set[str]:
+    """Extra fitted task IDs. set() alone would turn a JSON string into its letters."""
+    task_ids = _read_json(path)
+    if not isinstance(task_ids, list):
+        raise ValueError("training task IDs file must be a JSON array")
+    return {_identifier(task_id, "training task ID") for task_id in task_ids}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline, review-only controlled A/B protocol")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -298,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             for line in Path(args.observations).read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-        extra = set(_read_json(args.training_task_ids)) if args.training_task_ids else None
+        extra = read_training_task_ids(args.training_task_ids) if args.training_task_ids else None
         result = evaluate_plan(
             _read_json(args.plan), rows, additional_training_task_ids=extra
         )

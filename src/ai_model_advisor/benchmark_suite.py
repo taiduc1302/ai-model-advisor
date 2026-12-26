@@ -35,14 +35,19 @@ def _sha(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def load_catalog(path: str | Path | None = None) -> dict[str, Any]:
-    if path is None:
-        content = files("ai_model_advisor").joinpath(
+def _bundled_catalog() -> dict[str, Any]:
+    return json.loads(
+        files("ai_model_advisor").joinpath(
             "data/synthetic_suite_v1.json"
         ).read_text(encoding="utf-8")
+    )
+
+
+def load_catalog(path: str | Path | None = None) -> dict[str, Any]:
+    if path is None:
+        catalog = _bundled_catalog()
     else:
-        content = Path(path).read_text(encoding="utf-8")
-    catalog = json.loads(content)
+        catalog = json.loads(Path(path).read_text(encoding="utf-8"))
     validate_catalog(catalog)
     return catalog
 
@@ -107,7 +112,9 @@ def validate_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
             for category, counts in sorted(categories.items())
         },
         "limitations": [
-            "Published tasks/oracles are synthetic, not private or blind.",
+            "Published tasks/oracles are synthetic, not private or blind."
+            if catalog == _bundled_catalog() else
+            "Custom catalog: its origin, privacy and independence are not verified.",
             "Model accuracy and cost require real, matched provider executions.",
             "Do not train or tune the evaluated policy on holdout tasks.",
         ],
@@ -166,6 +173,11 @@ def build_bundle(
         (item for item in catalog["tasks"] if item["split"] == "holdout"),
         key=lambda item: item["id"],
     )
+    if type(minimum_pairs) is int and minimum_pairs > len(held_out):
+        raise BenchmarkSuiteError(
+            f"minimum_pairs is {minimum_pairs}, but the catalog has only "
+            f"{len(held_out)} holdout tasks; the experiment could never be complete"
+        )
     task_payload = {
         "schema_version": 1,
         "tasks": [{"task_id": item["id"], "prompt": item["prompt"]} for item in held_out],
@@ -211,7 +223,10 @@ def build_bundle(
             "experiment_id": experiment_id,
             "plan_hash": plan["plan_hash"],
             "registry_as_of": current_registry.as_of,
-            "evaluation_kind": "public_synthetic_objective_tasks",
+            "evaluation_kind": (
+                "public_synthetic_objective_tasks" if catalog == _bundled_catalog()
+                else "custom_catalog_provenance_not_verified"
+            ),
             "safe_to_apply": False,
         },
         "spec": spec,
@@ -229,10 +244,16 @@ def write_bundle(bundle: dict[str, Any], output_dir: str | Path) -> tuple[Path, 
         raise BenchmarkSuiteError("output bundle exists; refusing to overwrite evidence")
     directory.mkdir(parents=True, exist_ok=True)
     for name, target in zip(names, targets):
-        target.write_text(
-            json.dumps(bundle[name], indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        # Mode "x" creates or fails: of two builders at the same time only one
+        # gets the first file, and the other stops before it has written any.
+        try:
+            handle = target.open("x", encoding="utf-8")
+        except FileExistsError as exc:
+            raise BenchmarkSuiteError(
+                "output bundle exists; refusing to overwrite evidence"
+            ) from exc
+        with handle:
+            handle.write(json.dumps(bundle[name], indent=2, ensure_ascii=False) + "\n")
     return targets
 
 

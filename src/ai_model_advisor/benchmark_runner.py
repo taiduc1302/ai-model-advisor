@@ -78,6 +78,8 @@ def fixtures(
             raise BenchmarkRunnerError("oracle fixture must contain strings")
         if item["task_id"] in expected or item["mode"] not in MODES:
             raise BenchmarkRunnerError("duplicate oracle check or unsupported mode")
+        if item["mode"] == "contains" and not item["expected"].strip():
+            raise BenchmarkRunnerError("contains check needs a nonblank expected text")
         if item["mode"] == "json-equal":
             try:
                 json.loads(item["expected"])
@@ -115,6 +117,12 @@ def _model(run: dict[str, Any], registry: ModelRegistry) -> Any:
     model = matches[0]
     if run["effort"] != "default" and run["effort"] not in model.efforts:
         raise BenchmarkRunnerError("reasoning effort unsupported by registry model")
+    # The registry reads a missing price as 0.0, which would pass every cost limit.
+    prices = (model.input_usd_per_mtok, model.output_usd_per_mtok)
+    if not all(math.isfinite(price) and price > 0 for price in prices):
+        raise BenchmarkRunnerError(
+            "registry model has no usable list price; the cost limit cannot be checked"
+        )
     return model
 
 
@@ -145,19 +153,44 @@ def _write_line(path: Path, record: dict[str, Any]) -> None:
         raise
 
 
+if os.name == "nt":
+    import msvcrt
+
+    def _os_lock(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _os_unlock(fd: int) -> None:
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _os_lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _os_unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextmanager
 def _lock(path: Path) -> Iterator[None]:
+    """Hold an operating system lock, which ends with the process even if it is killed.
+
+    The lock file itself stays: removing it would let two runners lock two
+    different files of the same name.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = path.with_name(path.name + ".lock")
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        raise BenchmarkRunnerError("observation ledger is locked by another runner") from exc
-    try:
-        os.close(fd)
-        yield
+        try:
+            _os_lock(fd)
+        except OSError as exc:
+            raise BenchmarkRunnerError("observation ledger is locked by another runner") from exc
+        try:
+            yield
+        finally:
+            _os_unlock(fd)
     finally:
-        lock_path.unlink(missing_ok=True)
+        os.close(fd)
 
 
 def preview(
@@ -300,7 +333,7 @@ def run_one(
         if run["provider"] == "openai" and parsed.get("provider_status") != "completed":
             raise BenchmarkRunnerError("OpenAI response not completed; attempt requires review")
         if run["provider"] == "anthropic" and parsed.get("provider_status") not in (
-            "end_turn", "stop_sequence"
+            "end_turn", "stop_sequence", "refusal"
         ):
             raise BenchmarkRunnerError("Anthropic response not completed; attempt requires review")
         if not isinstance(parsed.get("response_text"), str):
@@ -313,6 +346,10 @@ def run_one(
         )
         if verdict["outcome"] not in ("success", "failure"):
             raise BenchmarkRunnerError("invalid deterministic judge outcome")
+        # A refusal is a finished answer that did not do the task, even when the
+        # text before it happens to match the expected output.
+        refused = run["provider"] == "anthropic" and parsed["provider_status"] == "refusal"
+        outcome = "failure" if refused else verdict["outcome"]
         model = _model(run, registry)
         cost_estimate = (
             inp * model.input_usd_per_mtok
@@ -327,7 +364,7 @@ def run_one(
             )
         }
         row.update({
-            "outcome": verdict["outcome"],
+            "outcome": outcome,
             "latency_seconds": max(elapsed, 1e-9),
             "input_tokens": inp,
             "output_tokens": out,
@@ -335,12 +372,13 @@ def run_one(
             "note": (
                 f"judge={mode};response_sha256={_digest(parsed['response_text'])};"
                 "list_price_estimate_not_invoice"
+                + (";provider_status=refusal" if refused else "")
             ),
         })
         evaluate_plan(plan, [*previous, row])
         _write_line(path, row)
         return {
-            "recorded": True, "run_id": run_id, "outcome": verdict["outcome"],
+            "recorded": True, "run_id": run_id, "outcome": outcome,
             "latency_seconds": row["latency_seconds"],
             "estimated_cost_usd": row["estimated_cost_usd"],
             "billed_cost_usd": None,
