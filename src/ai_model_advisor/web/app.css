@@ -16,3 +16,22 @@
 .decision-matrix__hint{display:none;color:#b3c2d5;font-size:11px;line-height:1.5;margin:0;padding:10px 18px;border-bottom:1px solid #2b3a52}
 .decision-caveat{font-size:12px;line-height:1.6;color:#c6cbe5;border-top:1px solid #454969;padding-top:13px;margin:14px 0 0}
 @media(max-width:620px){.decision-matrix__hint{display:block}.decision-matrix__header{padding:16px 18px}.decision-matrix__table th,.decision-matrix__table td{padding:12px 14px}}
+
+/* Native hidden attribute must win over component display rules. */
+[hidden]{display:none!important}
+.skip-link{position:absolute;top:-100px;left:16px;z-index:100;background:#fff;color:#161b3b;padding:10px 14px;border-radius:8px}
+.skip-link:focus{top:12px;outline:3px solid #a497ff}
+.loading{border:1px solid #3a4564;background:#121d30;border-radius:12px;color:#d5ddf0;padding:22px;font-size:14px}
+#primary-name:focus-visible,.feedback-panel input:focus-visible{outline:2px solid #a497ff;outline-offset:3px}
+@media(forced-colors:active){
+ .segments input:checked+span{background:Highlight;color:HighlightText;outline:2px solid Highlight;outline-offset:-2px}
+ .segments input:focus-visible+span,#primary-name:focus-visible{outline:3px solid Highlight;outline-offset:2px}
+ .skip-link{background:Canvas;color:CanvasText;border:2px solid Highlight}
+}
+
+@media(forced-colors:active){
+ .segments label{display:inline-flex;align-items:center;gap:4px;padding:0 6px}
+ .segments input{position:static;inset:auto;opacity:1;appearance:auto;width:16px;height:16px;margin:0}
+ .segments input:checked+span{background:Canvas;color:CanvasText;outline:0;text-decoration:underline}
+ .segments span{padding:10px 2px}
+}
