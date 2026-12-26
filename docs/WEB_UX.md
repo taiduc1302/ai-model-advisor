@@ -36,8 +36,10 @@ with `provider_calls:false`. `GET /api/meta` reports version and catalog date.
 
 ### Scope
 
-v0.17 is an MVP, not a full analytics dashboard. History, durable feedback,
-model comparison, experiment lab and user accounts are later enhancements.
+The web UI is an MVP, not a full analytics dashboard. Since v0.18 an outcome can
+be saved locally ([Feedback UX](FEEDBACK_UX.md)), and the results view compares
+the configurations of one recommendation (see below). A task history, a free
+comparison of any two models, an experiment lab and user accounts do not exist.
 The confidence display uses the underlying **heuristic** confidence and should
 not be read as statistically calibrated probability of success.
 
