@@ -89,6 +89,15 @@ def fixtures(
         raise BenchmarkRunnerError("fixtures must exactly cover scheduled holdout tasks")
     if any(_digest(prompts[task]) != sha for task, sha in scheduled.items()):
         raise BenchmarkRunnerError("prompt SHA-256 mismatch")
+    # Generated suite IDs commit to the exact canonical check list. Custom
+    # evaluator IDs remain legacy labels, not content-integrity evidence.
+    if oracle["evaluator_id"].startswith("json-oracle-"):
+        canonical = json.dumps(
+            oracle["checks"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        evaluator_id = f"json-oracle-{_digest(canonical)[:16]}"
+        if oracle["evaluator_id"] != evaluator_id:
+            raise BenchmarkRunnerError("oracle content digest does not match frozen evaluator identity")
     return prompts, expected
 
 
