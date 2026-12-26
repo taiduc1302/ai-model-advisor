@@ -21,16 +21,32 @@ REGISTRY = ROOT / "tools" / "ai_model_advisor" / "registry.json"
 def test_registry_loads_current_models():
     registry = ModelRegistry(REGISTRY)
     ids = {model.model_id for model in registry.candidates()}
-    assert {"gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"} <= ids
-    assert {"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"} <= ids
+    assert {model.model_id for model in registry.candidates(["openai"])} == {
+        "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna",
+    }
+    assert {model.model_id for model in registry.candidates(["anthropic"])} == {
+        "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5",
+    }
     assert "gpt-5.6-sol" not in ids
-    assert "claude-opus-5" not in ids
 
     historical_ids = {
         model.model_id for model in registry.candidates(include_previous=True)
     }
-    assert "gpt-5.6-sol" in historical_ids
-    assert "claude-opus-5" in historical_ids
+    assert {"gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"} <= historical_ids
+    # Feedback is stored by exact model ID, so replaced models stay readable.
+    assert {
+        "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001",
+        "claude-opus-5", "claude-sonnet-5",
+    } <= historical_ids
+
+
+def test_every_current_model_links_its_own_official_page():
+    """A price or limit without a page of its own cannot be checked again."""
+    registry = ModelRegistry(REGISTRY)
+    for model in registry.candidates():
+        pages = [registry.sources[item] for item in model.source_ids if registry.sources[item]["kind"] == "model"]
+        slug = model.model_id if model.provider == "openai" else model.model_id.removeprefix("claude-")
+        assert any(slug in page["url"].split("/") for page in pages), model.model_id
 
 
 def test_simple_high_volume_work_prefers_efficient_model():

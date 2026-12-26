@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace
 
 import pytest
 
@@ -206,6 +207,13 @@ def test_cli_dry_run_requires_no_credentials(tmp_path, monkeypatch):
 
 def test_anthropic_default_effort_single_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-secret-test")
+    # Every current model has effort control. Claude Haiku 4.5 is the one registry
+    # entry without it, so treat it as current here.
+    registry = ModelRegistry()
+    registry.models = tuple(
+        replace(model, status="active") if model.model_id == "claude-haiku-4-5-20251001" else model
+        for model in registry.models
+    )
     initial, tasks, oracle = setup()
     config = dict(initial["spec"])
     config["arms"]["B"] = {
@@ -232,7 +240,7 @@ def test_anthropic_default_effort_single_run(tmp_path, monkeypatch):
 
     path = tmp_path / "anthropic.jsonl"
     result = run_one(
-        plan, tasks, oracle, ModelRegistry(),
+        plan, tasks, oracle, registry,
         run_id=first_b["run_id"], observations_path=path,
         max_cost_usd=1.0, max_output_tokens=48,
         transport=fake_anthropic,
