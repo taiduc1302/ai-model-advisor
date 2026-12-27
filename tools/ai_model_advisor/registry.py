@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from .models import ModelProfile
+from .models import LongPromptPrice, ModelProfile
 
 DEFAULT_REGISTRY = Path(__file__).with_name("registry.json")
 
@@ -48,7 +49,24 @@ class ModelRegistry:
             capabilities={k: float(v) for k, v in item.get("capabilities", {}).items()},
             source_ids=tuple(item.get("source_ids", ())),
             notes=str(item.get("notes", "")),
+            long_prompt=ModelRegistry._parse_long_prompt(item),
         )
+
+    @staticmethod
+    def _parse_long_prompt(item: dict[str, Any]) -> LongPromptPrice | None:
+        raw = item.get("long_prompt")
+        if raw is None:
+            return None
+        error = RegistryError(f"Unusable long prompt price for {item['model_id']}")
+        if not isinstance(raw, dict):
+            raise error
+        above = raw.get("above_input_tokens")
+        prices = (raw.get("input_usd_per_mtok"), raw.get("output_usd_per_mtok"))
+        if type(above) is not int or above <= 0:
+            raise error
+        if not all(type(price) in (int, float) and math.isfinite(price) and price > 0 for price in prices):
+            raise error
+        return LongPromptPrice(above, float(prices[0]), float(prices[1]))
 
     def _validate(self) -> None:
         ids: set[tuple[str, str]] = set()

@@ -69,6 +69,8 @@ def judge_expected_output(
         matched = response.strip() == expected.strip()
         label = "trimmed exact text"
     elif mode == "contains":
+        if not expected.strip():
+            raise ExpectedOutputJudgeError("contains mode needs a nonblank expected text")
         matched = expected in response
         label = "required substring"
     elif mode == "json-equal":

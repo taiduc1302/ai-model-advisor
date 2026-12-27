@@ -20,8 +20,11 @@ from urllib.parse import urlsplit
 from . import __version__
 from .api import Advisor
 
-MAX_BODY_BYTES = 16_384
 MAX_TASK_CHARS = 6_000
+# The form counts characters: in UTF-8 one takes up to 3 bytes. Plus the JSON around it.
+MAX_BODY_BYTES = MAX_TASK_CHARS * 3 + 1_024
+MAX_DISCARD_BYTES = 1_048_576
+DISCARD_TIMEOUT_SECONDS = 5
 DECISION_TTL_SECONDS = 24 * 60 * 60
 MAX_PENDING_DECISIONS = 128
 ASSETS = {
@@ -174,12 +177,32 @@ def make_server(
             self.wfile.write(body)
 
         def _json(self, status: int, payload: dict[str, Any]) -> None:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            # ASCII escapes: a task may hold half a surrogate pair, which UTF-8 cannot encode.
+            data = json.dumps(payload).encode("ascii")
             self._send(status, data, "application/json; charset=utf-8")
+
+        def _reject(self, status: int, message: str) -> None:
+            """Answer without using the request body, but read it first.
+
+            Windows resets a connection that is closed with unread input, and
+            the client then loses the status and message it was just sent.
+            """
+            try:
+                left = min(int(self.headers.get("Content-Length", "0")), MAX_DISCARD_BYTES)
+            except ValueError:
+                left = 0
+            if left > 0:
+                self.connection.settimeout(DISCARD_TIMEOUT_SECONDS)
+                try:
+                    while left > 0 and (chunk := self.rfile.read(min(left, 65_536))):
+                        left -= len(chunk)
+                except OSError:
+                    pass
+            self._json(status, {"error": message})
 
         def _host_allowed(self) -> bool:
             if not _valid_host(self.headers.get("Host", "")):
-                self._json(403, {"error": "This interface only accepts local requests."})
+                self._reject(403, "This interface only accepts local requests.")
                 return False
             return True
 
@@ -212,7 +235,7 @@ def make_server(
                 return
             route = urlsplit(self.path).path
             if route not in ("/api/decide", "/api/feedback"):
-                self._json(404, {"error": "Endpoint not found."})
+                self._reject(404, "Endpoint not found.")
                 return
             host_header = self.headers.get("Host", "")
             origin = self.headers.get("Origin")
@@ -221,12 +244,12 @@ def make_server(
                 f"http://127.0.0.1:{self.server.server_port}",
                 f"http://localhost:{self.server.server_port}",
             ):
-                self._json(403, {"error": "Cross-origin requests are not allowed."})
+                self._reject(403, "Cross-origin requests are not allowed.")
                 return
             if self.headers.get("Content-Type", "").split(";")[0].strip() != (
                 "application/json"
             ):
-                self._json(415, {"error": "Please send JSON."})
+                self._reject(415, "Please send JSON.")
                 return
             try:
                 content_length = int(self.headers.get("Content-Length", "0"))
@@ -234,19 +257,23 @@ def make_server(
                 self._json(400, {"error": "Invalid request length."})
                 return
             if content_length < 1 or content_length > MAX_BODY_BYTES:
-                self._json(413, {"error": "Request body is too large or empty."})
+                self._reject(413, "Request body is too large or empty.")
                 return
             try:
                 payload = json.loads(self.rfile.read(content_length))
                 if route == "/api/decide":
                     task, provider, priority = parse_decision_request(payload)
                     cost, latency = PRIORITIES[priority]
-                    decision = app.decide_task(
-                        task,
-                        providers=None if provider == "all" else (provider,),
-                        cost_sensitivity=cost,
-                        latency_sensitivity=latency,
-                    )
+                    # Recording a result replaces the evidence and then the engine.
+                    # Between the two, a decision would score with one and explain
+                    # with the other.
+                    with feedback_lock:
+                        decision = app.decide_task(
+                            task,
+                            providers=None if provider == "all" else (provider,),
+                            cost_sensitivity=cost,
+                            latency_sensitivity=latency,
+                        )
                     token = secrets.token_urlsafe(24)
                     now = time.monotonic()
                     with feedback_lock:

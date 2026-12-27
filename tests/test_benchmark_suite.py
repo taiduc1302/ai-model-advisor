@@ -118,3 +118,41 @@ def test_cli_validation_and_build(tmp_path):
     )
     assert json.loads(proc.stdout)["manifest"]["safe_to_apply"] is False
     assert (tmp_path / "plan.json").exists()
+
+
+def test_minimum_pairs_must_be_reachable_with_the_holdout_set():
+    options = {"experiment_id": "pairs-001", "arm_a": A, "arm_b": B,
+               "environment_id": "direct-single-v1"}
+    report = build_bundle(load_catalog(), minimum_pairs=16, **options)
+    assert report["spec"]["minimum_pairs"] == 16
+    with pytest.raises(BenchmarkSuiteError, match="17.*only 16 holdout"):
+        build_bundle(load_catalog(), minimum_pairs=17, **options)
+
+
+def test_custom_catalog_is_not_labelled_as_the_public_suite():
+    catalog = load_catalog()
+    catalog["dataset_name"] = "my own tasks"
+    catalog["tasks"][0]["prompt"] += " Reworded."
+    report = build_bundle(
+        catalog, experiment_id="custom-001", arm_a=A, arm_b=B,
+        environment_id="direct-single-v1",
+    )
+    manifest = report["manifest"]
+    assert manifest["evaluation_kind"] == "custom_catalog_provenance_not_verified"
+    assert not any("Published" in text for text in manifest["limitations"])
+    assert "not verified" in manifest["limitations"][0]
+    # The advice that holds for every catalog stays.
+    assert manifest["limitations"][1:] == validate_catalog(load_catalog())["limitations"][1:]
+
+
+def test_bundle_written_by_another_builder_in_between_is_not_overwritten(tmp_path, monkeypatch):
+    """Both builders can pass the existence check before either has written a file."""
+    first = bundle()
+    write_bundle(first, tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    second = copy.deepcopy(first)
+    second["manifest"]["experiment_id"] = "other-builder"
+    monkeypatch.setattr(type(tmp_path), "exists", lambda self, **_: False)
+    with pytest.raises(BenchmarkSuiteError, match="refusing"):
+        write_bundle(second, tmp_path)
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before

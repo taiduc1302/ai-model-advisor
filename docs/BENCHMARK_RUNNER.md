@@ -13,7 +13,7 @@ per invocation**. A preview is offline and is the default.
 3. Make \`oracle.json\` containing \`schema_version: 1\`, the plan's
    \`evaluator_id\` and \`checks\`, one per task. A check has \`task_id\`,
    \`expected\` and \`mode\`: \`exact\`, \`strip-exact\`, \`contains\`,
-   or \`json-equal\`.
+   or \`json-equal\`. A \`contains\` check needs a nonblank \`expected\` text.
 4. Preview a run:
 
 \`\`\`bash
@@ -39,16 +39,26 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   provider-side spending limit. It uses registry list prices and a conservative
   input-byte proxy. Actual charges and provider billing can differ. Set
   provider-side usage limits to prevent unexpected expense.
+- Some providers bill the whole request at a higher price once the prompt is
+  long. The preflight and the recorded estimate use that price from the
+  registry (`long_prompt`); the preflight counts every prompt byte as a token.
+- A registry model without a positive input and output list price is refused in
+  preview and apply, because its cost limit cannot be checked.
 - Output tokens are capped per API request (up to 8,192). No automatic batch
   run, automatic routing promotion or provider calls from CI.
 - Before transport, the runner writes an append-only
   \`observations.jsonl.attempts.jsonl\` marker. A connection failure may already
   have incurred charges, so retries are refused until manually reconciled.
-  A lock prevents two local writers from processing the same ledger at once.
+  A lock prevents two local writers from processing the same ledger at once. The
+  operating system releases it when a runner ends or is killed; the empty
+  `observations.jsonl.lock` file stays and does not block a later run.
 - Provider errors never become fabricated failed benchmark tasks. A completed
   provider response with verifiable usage is independently checked using the
   deterministic expected-output oracle. The oracle is a limited proxy for
   task correctness, not independent expert judgment.
+- An Anthropic refusal (`stop_reason: "refusal"`) is a finished response, not a
+  transport error. It is recorded as a failed task with `provider_status=refusal`
+  in the note, whatever text came before it.
 - Prompts, outputs, API keys, and raw provider bodies are not stored in the
   observation ledger. It stores fixed metadata, tokens, elapsed time,
   output hashes and verdicts. The task and oracle input fixtures may be
@@ -61,3 +71,7 @@ python -m ai_model_advisor.experiment_protocol evaluate \
   statistically established winner or permission to change production routing.
 
 Tests use injected fake transport responses. CI makes no paid API calls.
+
+### Oracle integrity (ENG-038)
+
+Generated `json-oracle-<16 hex>` evaluator IDs are checked against the canonical SHA-256 prefix of the complete ordered checks list. Changed expected values, modes or list order invalidate the frozen identity. Legacy custom IDs are still accepted as labels, not as verified content hashes. This is accidental-change detection, not proof of independent authorship or a cryptographic signature. Freeze the plan and oracle outside candidate control.

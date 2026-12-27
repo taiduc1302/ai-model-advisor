@@ -81,6 +81,8 @@ def _expected_output_judge(path: str | Path, mode: str) -> OutcomeJudge:
             json.loads(expected)
         except json.JSONDecodeError as exc:
             raise ExperimentRunnerError("expected-output JSON fixture is invalid") from exc
+    if mode == "contains" and not expected.strip():
+        raise ExperimentRunnerError("contains mode needs a nonblank expected text")
 
     def judge(payload: dict[str, Any]) -> dict[str, Any]:
         try:

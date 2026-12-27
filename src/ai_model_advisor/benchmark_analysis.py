@@ -15,7 +15,7 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-from .experiment_protocol import OUTCOME_SCORE, evaluate_plan
+from .experiment_protocol import OUTCOME_SCORE, evaluate_plan, read_training_task_ids
 
 Z_95 = 1.959963984540054
 MIN_DIRECTIONAL_PAIRS = 20
@@ -36,6 +36,8 @@ def _quantile(sorted_values: list[float], fraction: float) -> float:
     point = (len(sorted_values) - 1) * fraction
     lower = math.floor(point)
     upper = math.ceil(point)
+    if lower == upper:
+        return sorted_values[lower]
     return sorted_values[lower] * (upper - point) + sorted_values[upper] * (point - lower)
 
 
@@ -145,6 +147,8 @@ def _experiment_scope(arm_a: dict[str, str], arm_b: dict[str, str]) -> dict[str,
         label = "isolated_model_id"
     elif dimensions == ["execution_mode"]:
         label = "isolated_execution_mode"
+    elif dimensions == ["provider"]:
+        label = "isolated_provider"
     else:
         label = "multiple_configuration_factors"
     return {"type": label, "changed_fields": dimensions}
@@ -297,10 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         for line in Path(args.observations).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    extra = (
-        set(json.loads(Path(args.training_task_ids).read_text(encoding="utf-8")))
-        if args.training_task_ids else None
-    )
+    extra = read_training_task_ids(args.training_task_ids) if args.training_task_ids else None
     report = analyze_results(
         plan,
         rows,

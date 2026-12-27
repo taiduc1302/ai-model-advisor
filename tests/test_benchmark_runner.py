@@ -3,9 +3,11 @@ import hashlib
 import json
 import subprocess
 import sys
+from dataclasses import replace
 
 import pytest
 
+from ai_model_advisor import benchmark_runner
 from ai_model_advisor.benchmark_runner import (
     BenchmarkRunnerError,
     fixtures,
@@ -13,6 +15,10 @@ from ai_model_advisor.benchmark_runner import (
     run_one,
 )
 from ai_model_advisor.experiment_protocol import evaluate_plan, make_plan
+from tools.ai_model_advisor.expected_output_judge import (
+    ExpectedOutputJudgeError,
+    judge_expected_output,
+)
 from tools.ai_model_advisor.registry import ModelRegistry
 
 
@@ -206,6 +212,13 @@ def test_cli_dry_run_requires_no_credentials(tmp_path, monkeypatch):
 
 def test_anthropic_default_effort_single_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-secret-test")
+    # Every current model has effort control. Claude Haiku 4.5 is the one registry
+    # entry without it, so treat it as current here.
+    registry = ModelRegistry()
+    registry.models = tuple(
+        replace(model, status="active") if model.model_id == "claude-haiku-4-5-20251001" else model
+        for model in registry.models
+    )
     initial, tasks, oracle = setup()
     config = dict(initial["spec"])
     config["arms"]["B"] = {
@@ -232,7 +245,7 @@ def test_anthropic_default_effort_single_run(tmp_path, monkeypatch):
 
     path = tmp_path / "anthropic.jsonl"
     result = run_one(
-        plan, tasks, oracle, ModelRegistry(),
+        plan, tasks, oracle, registry,
         run_id=first_b["run_id"], observations_path=path,
         max_cost_usd=1.0, max_output_tokens=48,
         transport=fake_anthropic,
@@ -267,3 +280,93 @@ def test_unfinished_openai_response_requires_manual_review(tmp_path, monkeypatch
         )
     assert not path.exists()
     assert path.with_name(path.name + ".attempts.jsonl").exists()
+
+
+@pytest.mark.parametrize("expected", ["", "  \n"])
+def test_blank_contains_check_is_rejected(expected):
+    """An empty string is part of every answer, so every answer counted as a success."""
+    plan, tasks, oracle = setup()
+    oracle["checks"][0].update(mode="contains", expected=expected)
+    with pytest.raises(BenchmarkRunnerError, match="contains check"):
+        fixtures(plan, tasks, oracle)
+    with pytest.raises(ExpectedOutputJudgeError, match="contains"):
+        judge_expected_output(
+            {"adapter_result": {"response_text": "wrong answer"}},
+            expected=expected, mode="contains",
+        )
+
+
+@pytest.mark.parametrize("content,mode,expected", [
+    ([], "strip-exact", "42"),
+    ([], "strip-exact", ""),
+    ([{"type": "text", "text": "42 is where I stop."}], "contains", "42"),
+])
+def test_anthropic_refusal_is_recorded_as_a_failed_task(
+    tmp_path, monkeypatch, content, mode, expected
+):
+    """A refusal is a finished, possibly billed answer. Dropping it flattered the model."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake")
+    registry = ModelRegistry()
+    model = registry.candidates(providers=["anthropic"])[0]
+    initial, tasks, oracle = setup()
+    spec = dict(initial["spec"])
+    spec["arms"]["B"] = {
+        "provider": "anthropic", "model_id": model.model_id,
+        "effort": "default", "execution_mode": "single",
+    }
+    plan = make_plan(spec)
+    run = next(item for item in plan["runs"] if item["arm"] == "B" and item["order"] == 1)
+    for check in oracle["checks"]:
+        check.update(mode=mode, expected=expected)
+
+    def refuse(request, timeout):
+        return {
+            "model": model.model_id, "stop_reason": "refusal", "content": content,
+            "usage": {"input_tokens": 9, "output_tokens": 3},
+        }
+
+    path = tmp_path / "refusal.jsonl"
+    result = run_one(
+        plan, tasks, oracle, registry, run_id=run["run_id"], observations_path=path,
+        max_cost_usd=1.0, max_output_tokens=48, transport=refuse,
+    )
+    assert result["recorded"] is True
+    assert result["outcome"] == "failure"
+    row = json.loads(path.read_text(encoding="utf-8"))
+    assert row["outcome"] == "failure"
+    assert "provider_status=refusal" in row["note"]
+    assert row["output_tokens"] == 3
+
+
+def test_ledger_lock_blocks_a_second_runner_but_not_a_later_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "fake")
+    plan, tasks, oracle = setup()
+    path = tmp_path / "runs.jsonl"
+    calls = []
+
+    def run():
+        return run_one(
+            plan, tasks, oracle, ModelRegistry(), run_id=plan["runs"][0]["run_id"],
+            observations_path=path, max_cost_usd=1, transport=fake_transport(calls),
+        )
+
+    with benchmark_runner._lock(path):
+        with pytest.raises(BenchmarkRunnerError, match="locked by another runner"):
+            run()
+    assert calls == []
+    assert run()["recorded"] is True
+    assert len(calls) == 1
+
+
+def test_ledger_is_free_again_after_a_runner_was_killed(tmp_path):
+    """The lock was a file that only a clean exit removed."""
+    path = tmp_path / "runs.jsonl"
+    killed = subprocess.run([
+        sys.executable, "-c",
+        "import os, sys; from ai_model_advisor.benchmark_runner import _lock\n"
+        "with _lock(__import__('pathlib').Path(sys.argv[1])): os._exit(9)",
+        str(path),
+    ])
+    assert killed.returncode == 9
+    with benchmark_runner._lock(path):
+        pass

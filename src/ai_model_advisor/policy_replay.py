@@ -11,6 +11,8 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from .experiment_protocol import read_training_task_ids
+
 OUTCOME = {"failure": 0.0, "partial": 0.5, "success": 1.0}
 
 
@@ -120,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output")
     args = parser.parse_args(argv)
     rows = [json.loads(line) for line in Path(args.observations).read_text(encoding="utf-8").splitlines() if line.strip()]
-    train = set(json.loads(Path(args.train_task_ids).read_text(encoding="utf-8"))) if args.train_task_ids else set()
+    train = read_training_task_ids(args.train_task_ids) if args.train_task_ids else set()
     report = evaluate_policies(rows, baseline=args.baseline, candidate=args.candidate, training_task_ids=train, minimum_pairs=args.minimum_pairs)
     output = json.dumps(report, indent=2) + "\n"
     if args.output:

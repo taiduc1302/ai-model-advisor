@@ -73,6 +73,12 @@ jobs:
             gh issue create --title "$title" --body-file model-advisor-output/review-issue.md
           else
             gh issue view "$issue" --json body --jq .body > model-advisor-output/existing-issue.md
+            # Names from earlier alerts stay on the list until a person closes the issue.
+            python -m tools.ai_model_advisor.registry_review \
+              --report model-advisor-output/source-scan.json \
+              --open-issue model-advisor-output/existing-issue.md \
+              --body model-advisor-output/review-issue.md \
+              --output model-advisor-output/review.json
             if ! cmp -s model-advisor-output/existing-issue.md model-advisor-output/review-issue.md; then
               gh issue edit "$issue" --body-file model-advisor-output/review-issue.md
             fi

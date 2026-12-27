@@ -7,10 +7,16 @@ from pathlib import Path
 
 import pytest
 
+HIVE_CONFIG = Path(__file__).resolve().parents[1] / "core" / "framework" / "config.py"
+
+pytestmark = pytest.mark.skipif(
+    not HIVE_CONFIG.is_file(),
+    reason="needs core/framework/config.py from the Hive repository, see MIGRATION.md",
+)
+
 
 def _load_config_module():
-    path = Path(__file__).resolve().parents[1] / "core" / "framework" / "config.py"
-    spec = importlib.util.spec_from_file_location("advisor_hive_config_probe", path)
+    spec = importlib.util.spec_from_file_location("advisor_hive_config_probe", HIVE_CONFIG)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module

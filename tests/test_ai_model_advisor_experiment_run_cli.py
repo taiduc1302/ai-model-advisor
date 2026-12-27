@@ -189,11 +189,20 @@ def test_cli_builtin_expected_output_judge_sets_objective_outcome(tmp_path):
     assert all("judge: trimmed exact text check passed" in record.note for record in records)
 
 
-def test_invalid_expected_json_is_rejected_before_adapter_launch(tmp_path):
+@pytest.mark.parametrize(
+    ("mode", "content", "message"),
+    [
+        ("json-equal", "not-json", "JSON fixture is invalid"),
+        ("contains", "\n", "nonblank expected text"),
+    ],
+)
+def test_unusable_expected_output_is_rejected_before_adapter_launch(
+    tmp_path, mode, content, message
+):
     plan_path, pair = _write_plan(tmp_path)
     feedback = tmp_path / "feedback.jsonl"
-    expected = tmp_path / "expected.json"
-    expected.write_text("not-json", encoding="utf-8")
+    expected = tmp_path / "expected.txt"
+    expected.write_text(content, encoding="utf-8")
     launched = tmp_path / "launched.txt"
     adapter = tmp_path / "adapter.py"
     adapter.write_text(
@@ -201,7 +210,7 @@ def test_invalid_expected_json_is_rejected_before_adapter_launch(tmp_path):
         encoding="utf-8",
     )
 
-    with pytest.raises(ExperimentRunnerError, match="JSON fixture is invalid"):
+    with pytest.raises(ExperimentRunnerError, match=message):
         main(
             [
                 "--plan",
@@ -211,12 +220,12 @@ def test_invalid_expected_json_is_rejected_before_adapter_launch(tmp_path):
                 "--feedback",
                 str(feedback),
                 "--task",
-                "Return JSON.",
+                "Return the fixed answer.",
                 "--apply",
                 "--expected-output-file",
                 str(expected),
                 "--expected-output-mode",
-                "json-equal",
+                mode,
                 "--runner",
                 sys.executable,
                 str(adapter),
