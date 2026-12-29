@@ -6,7 +6,9 @@ from typing import Any
 from tools.ai_model_advisor.feedback import (
     CROSS_CONFIG_FEEDBACK_MIN,
     EXACT_FEEDBACK_MIN,
+    UNRECOGNISED,
     FeedbackStore,
+    task_kind,
 )
 from tools.ai_model_advisor.models import ModelProfile, Recommendation, WorkloadProfile
 
@@ -24,12 +26,6 @@ def _capability_index(model: ModelProfile) -> float:
     keys = ("reasoning", "coding", "agentic", "long_horizon", "ambiguity")
     values = [float(model.capabilities.get(key, 3.0)) for key in keys]
     return sum(values) / len(values)
-
-
-def _primary_category(profile: WorkloadProfile) -> str | None:
-    if not profile.categories:
-        return None
-    return max(profile.categories.items(), key=lambda item: (item[1], item[0]))[0]
 
 
 @dataclass(frozen=True)
@@ -60,8 +56,8 @@ class RoutingDecision:
         }
 
     @property
-    def task_category(self) -> str | None:
-        return _primary_category(self.profile)
+    def task_category(self) -> str:
+        return task_kind(self.profile.categories)
 
     def configurations(self) -> dict[str, dict[str, str]]:
         """The offered configurations, as an outcome has to name them. No task text."""
@@ -86,11 +82,17 @@ def _own_outcomes_line(
     models: tuple[ModelProfile, ...],
     profile: WorkloadProfile,
     feedback: FeedbackStore,
-) -> str:
-    """Say how many own outcomes this advice rests on, for all compared configurations."""
+) -> tuple[int, str]:
+    """How many own outcomes this advice rests on, for all compared configurations."""
     stored = len(feedback.records)
     if not stored:
-        return "Own outcomes: none stored yet, so this advice rests on none."
+        return 0, "Own outcomes: none stored yet, so this advice rests on none."
+    kind = task_kind(profile.categories)
+    if kind == UNRECOGNISED:
+        return 0, (
+            f"Own outcomes: {stored} stored, but this advice rests on none of them, because the "
+            "kind of this task was not recognised. On the command line, `decide --kind` names it."
+        )
     used = feedback.records_in_use(
         (
             (model.model_id, effort, mode)
@@ -98,13 +100,13 @@ def _own_outcomes_line(
             for effort in model.efforts
             for mode in model.execution_modes
         ),
-        _primary_category(profile),
+        kind,
         profile.latency_sensitivity,
         profile.cost_sensitivity,
     )
     if used:
-        return f"Own outcomes: this advice rests on {used} of {stored} stored."
-    return (
+        return used, f"Own outcomes: this advice rests on {used} of {stored} stored."
+    return 0, (
         f"Own outcomes: {stored} stored, but this advice rests on none of them. They count from "
         f"{EXACT_FEEDBACK_MIN} for one configuration, or {CROSS_CONFIG_FEEDBACK_MIN} for one "
         "model, in the same kind of task."
@@ -200,7 +202,7 @@ def build_routing_decision(
                 "No stronger current model qualified; use manual review after a failed or partial primary attempt."
             )
 
-    category = _primary_category(profile)
+    category = task_kind(profile.categories)
     quality_samples, quality_adjustment = feedback.summary(
         primary.model_id,
         primary.effort,
@@ -222,7 +224,8 @@ def build_routing_decision(
         profile.cost_sensitivity,
     )
 
-    evidence = [_own_outcomes_line(models, profile, feedback)]
+    used, own_outcomes = _own_outcomes_line(models, profile, feedback)
+    evidence = [own_outcomes]
     if quality_adjustment:
         evidence.append(
             f"Outcome evidence affected the primary score: {quality_samples} {quality_scope} observations, {quality_adjustment:+.3f} adjustment."
@@ -245,7 +248,11 @@ def build_routing_decision(
             f"{efficiency_samples} paired same-task efficiency observations exist, but they are below the routing threshold and did not change the score."
         )
 
-    if len(evidence) == 1:
+    if len(evidence) == 1 and used:
+        evidence.append(
+            "They belong to other configurations it was compared with, not to the primary itself."
+        )
+    elif len(evidence) == 1:
         evidence.append(
             "No qualifying personal evidence affected the primary score; this decision is currently driven by the workload profile and registry priors."
         )

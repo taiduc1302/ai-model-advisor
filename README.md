@@ -255,6 +255,10 @@ ai-model-advisor done success          # or: partial, failure
 - **What the next advice does with it:** its first line under *Personal evidence* says how
   many of your stored outcomes it rests on. Fewer than 3 for one configuration, or 6 for
   one model, in the same kind of task change nothing.
+- **Tasks without a recognised kind:** the kind is found by English words, so a task in
+  another language usually has none. Its outcome is stored as `unrecognised` and never
+  counts. `decide --kind debugging` names the kind yourself (`decide --help` lists them); it
+  decides which outcomes count, not how difficult the task is taken to be.
 
 To keep the whole decision as a file instead, save it as JSON and record from it:
 
@@ -276,7 +280,9 @@ ai-model-advisor record-decision \
 
 `record-decision` records the Primary model, effort, and execution mode exactly
 as emitted by the saved decision. It also reuses the dominant task category
-from the decision profile unless `--task-category` is supplied explicitly.
+from the decision profile unless `--task-category` is supplied explicitly. One decision is
+stored either with `done` or with `record-decision`, not with both.
+
 ## Offline task evaluation
 
 Run `python -m ai_model_advisor.evaluation` for curated task-profile expectations. This is not empirical model performance measurement. See `docs/EVALUATION_PROTOCOL.md`.

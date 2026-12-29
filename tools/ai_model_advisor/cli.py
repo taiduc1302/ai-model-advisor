@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ai_model_advisor.decision import build_routing_decision, routing_decision_markdown
-from .activity import ActivityAnalyzer
+from .activity import CATEGORY_RULES, ActivityAnalyzer
 from .empirical_leaderboard import build_empirical_leaderboard, empirical_leaderboard_markdown
 from .experiment_evaluate import evaluate_experiment_plan, experiment_evaluation_markdown
 from .experiment_impact import build_experiment_impact, experiment_impact_markdown
@@ -19,10 +19,12 @@ from .experiment_run_cli import main as experiment_run_main
 from .feedback import (
     CROSS_CONFIG_FEEDBACK_MIN,
     EXACT_FEEDBACK_MIN,
+    UNRECOGNISED,
     FeedbackStore,
     UsageRecord,
     advisor_home,
     default_feedback_path,
+    task_kind,
 )
 from .feedback_report import build_feedback_audit, feedback_audit_markdown
 from .hive_history import history_import_markdown, import_hive_history
@@ -169,9 +171,10 @@ def _open_decision_path() -> Path:
     return advisor_home() / "last-decision.json"
 
 
-def _remember_decision(decision) -> bool:
+def _remember_decision(decision, decision_id: str) -> bool:
     """Keep the offered configurations for ``done``. The task text is not kept."""
     payload = {
+        "decision_id": decision_id,
         "decided_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "task_category": decision.task_category,
         "configurations": decision.configurations(),
@@ -184,22 +187,37 @@ def _remember_decision(decision) -> bool:
     return True
 
 
+def _close_open_decision(decision_id: str) -> None:
+    """The result of this advice is stored, so ``done`` must not store it again."""
+    path = _open_decision_path()
+    try:
+        if json.loads(path.read_text(encoding="utf-8"))["decision_id"] == decision_id:
+            path.unlink()
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def command_done(args: argparse.Namespace) -> int:
     open_path = _open_decision_path()
     try:
         decision = json.loads(open_path.read_text(encoding="utf-8"))
         offered = decision["configurations"]
         decided_at, category = decision["decided_at"], decision["task_category"]
+        decision_id = decision["decision_id"]
+        used = offered.get(args.used)
+        names = ", ".join(offered)
+        # Checked here, so that a damaged file is not mistaken for a wrong argument below.
+        if used is not None:
+            UsageRecord(**used, outcome=args.outcome)
     except FileNotFoundError:
         raise SystemExit(
             "No advice is waiting for a result. Run `ai-model-advisor decide --task ...` first; "
             "each advice takes one result."
         ) from None
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise SystemExit(f"Cannot read {open_path}: {exc!r}. Run `decide` again.") from exc
-    used = offered.get(args.used)
     if used is None:
-        raise SystemExit(f"The last advice had no {args.used}. It offered: {', '.join(offered)}.")
+        raise SystemExit(f"The last advice had no {args.used}. It offered: {names}.")
 
     path = args.feedback or default_feedback_path()
     stored = _load_own_outcomes(path)
@@ -211,18 +229,25 @@ def command_done(args: argparse.Namespace) -> int:
             latency_seconds=args.latency_seconds,
             cost_usd=args.cost_usd,
             task_category=category,
-            task_id="cli-" + secrets.token_hex(12),
+            task_id=f"cli-{decision_id}",
+            source_id=f"decision:{decision_id}",
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     FeedbackStore.append(path, record)
     open_path.unlink()
+    counts = (
+        "This one never counts: the kind of its task was not recognised. "
+        "Next time name it with `decide --kind`."
+        if category == UNRECOGNISED
+        else f"They count from {EXACT_FEEDBACK_MIN} for one configuration, or "
+        f"{CROSS_CONFIG_FEEDBACK_MIN} for one model, in the same kind of task (this one: {category})."
+    )
     print(
         f"Saved: {record.model_id} / {record.effort} / {record.execution_mode}: {record.outcome}\n"
         f"Advice of: {decided_at}\n"
         f"Place: {path} (only on this computer, without the task text)\n"
-        f"Own outcomes stored: {len(stored.records) + 1}. They count from {EXACT_FEEDBACK_MIN} for "
-        f"one configuration, or {CROSS_CONFIG_FEEDBACK_MIN} for one model, in the same kind of task.\n"
+        f"Own outcomes stored: {len(stored.records) + 1}. {counts}\n"
         "Undo: ai-model-advisor outcomes --delete-last"
     )
     return 0
@@ -254,6 +279,8 @@ def command_outcomes(args: argparse.Namespace) -> int:
 def command_decide(args: argparse.Namespace) -> int:
     analyzer = ActivityAnalyzer()
     profile = analyzer.from_texts([args.task])
+    if args.kind:
+        profile.categories = {args.kind: 1}
     profile.cost_sensitivity = args.cost_sensitivity
     profile.latency_sensitivity = args.latency_sensitivity
 
@@ -278,10 +305,12 @@ def command_decide(args: argparse.Namespace) -> int:
         registry_as_of=registry.as_of,
         fallback_score_gap=args.fallback_score_gap,
     )
-    remembered = _remember_decision(decision)
+    decision_id = secrets.token_hex(12)
+    remembered = _remember_decision(decision, decision_id)
 
     if args.json:
-        output = json.dumps(decision.as_dict(), ensure_ascii=False, indent=2) + "\n"
+        payload = {**decision.as_dict(), "decision_id": decision_id}
+        output = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     else:
         output = routing_decision_markdown(decision)
         if remembered:
@@ -290,6 +319,12 @@ def command_decide(args: argparse.Namespace) -> int:
                 "`ai-model-advisor done success` (or `partial`, `failure`) saves the result "
                 "on this computer.\n"
             )
+            if decision.task_category == UNRECOGNISED:
+                output += (
+                    "\nThe kind of this task was not recognised, so its result would never count. "
+                    "To let it count, ask again with `--kind` and one of: "
+                    f"{', '.join(CATEGORY_RULES)}.\n"
+                )
 
     if args.output:
         _write(args.output, output)
@@ -441,10 +476,9 @@ def _decision_primary_record(
                 if isinstance(value, int)
             ]
             if valid:
-                resolved_category = max(
-                    valid,
-                    key=lambda item: (item[1], item[0]),
-                )[0]
+                resolved_category = task_kind(dict(valid))
+        elif categories == {}:
+            resolved_category = UNRECOGNISED
 
     return UsageRecord(
         provider=str(primary["provider"]),
@@ -477,7 +511,12 @@ def command_record_decision(args: argparse.Namespace) -> int:
         task_category=args.task_category,
         note=args.note or "",
     )
+    decision_id = json.loads(Path(args.decision).read_text(encoding="utf-8")).get("decision_id")
+    if decision_id and f"decision:{decision_id}" in _load_own_outcomes(args.feedback).source_ids:
+        raise SystemExit("The result of this decision was already saved with `done`.")
     FeedbackStore.append(args.feedback, record)
+    if decision_id:
+        _close_open_decision(decision_id)
 
     payload = {
         "recorded": True,
@@ -1081,6 +1120,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Choose a primary configuration, cheaper fallback, and escalation path for one task",
     )
     decide.add_argument("--task", required=True)
+    decide.add_argument(
+        "--kind",
+        choices=list(CATEGORY_RULES),
+        help="Name the kind of task yourself, for example when the task is not in English. It "
+        "decides which of your outcomes count, not how difficult the task is taken to be",
+    )
     decide.add_argument("--registry")
     decide.add_argument("--feedback", help=_FEEDBACK_HELP)
     decide.add_argument("--provider", action="append", choices=["openai", "anthropic"])

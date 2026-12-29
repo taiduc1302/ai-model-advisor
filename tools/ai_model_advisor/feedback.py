@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from statistics import median
@@ -13,6 +14,16 @@ EXACT_FEEDBACK_MIN = 3
 CROSS_CONFIG_FEEDBACK_MIN = 6
 CROSS_CONFIG_WEIGHT = 0.35
 PAIRED_EFFICIENCY_MIN = 3
+# The kind of a task in which no known word was found. Such tasks have nothing in common, so
+# their outcomes are stored but count for no advice, not even for each other's.
+UNRECOGNISED = "unrecognised"
+
+
+def task_kind(categories: Mapping[str, int]) -> str:
+    """The one kind of task under which outcomes are stored and looked up."""
+    if not categories:
+        return UNRECOGNISED
+    return max(categories.items(), key=lambda item: (item[1], item[0]))[0]
 
 
 def advisor_home() -> Path:
@@ -51,6 +62,10 @@ class UsageRecord:
             raise ValueError("outcome must be success, partial, or failure")
         if self.retries < 0:
             raise ValueError("retries must be >= 0")
+        for name in ("latency_seconds", "cost_usd", "credits"):
+            value = getattr(self, name)
+            if value is not None and not math.isfinite(value):
+                raise ValueError(f"{name} must be a finite number when provided")
         if self.latency_seconds is not None and self.latency_seconds <= 0:
             raise ValueError("latency_seconds must be > 0 when provided")
         if self.cost_usd is not None and self.cost_usd < 0:
@@ -89,7 +104,8 @@ class FeedbackStore:
     category-compatible observations exist and is discounted relative to exact
     evidence. Larger samples are shrunk toward neutral so a short streak cannot
     dominate the static capability model. Category-tagged feedback never leaks
-    into a different task category.
+    into a different task category, and feedback of the category ``unrecognised``
+    counts for no task at all.
 
     Cost and latency are stricter. They affect routing only when the same
     ``task_id`` was successfully attempted by the candidate configuration and
@@ -131,8 +147,14 @@ class FeedbackStore:
     def append(path: str | Path, record: UsageRecord) -> None:
         target = Path(path).expanduser()
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record.as_dict(), ensure_ascii=False) + "\n")
+        line = json.dumps(record.as_dict(), ensure_ascii=False) + "\n"
+        with target.open("a+b") as handle:
+            # A file edited by hand may lack its last line break.
+            if handle.tell():
+                handle.seek(-1, os.SEEK_END)
+                if handle.read(1) != b"\n":
+                    line = "\n" + line
+            handle.write(line.encode("utf-8"))
 
     @staticmethod
     def delete_last(path: str | Path) -> bool:
@@ -158,6 +180,8 @@ class FeedbackStore:
         execution_mode: str,
         task_category: str | None = None,
     ) -> tuple[tuple[UsageRecord, ...], str]:
+        if task_category == UNRECOGNISED:
+            return (), "below_threshold"
         model_records = tuple(record for record in self.records if record.model_id == model_id)
 
         if task_category:
@@ -278,6 +302,8 @@ class FeedbackStore:
         cost_sensitivity: float,
     ) -> list[tuple[float, list[UsageRecord]]]:
         """One score per compared task, with the records it was computed from."""
+        if task_category == UNRECOGNISED:
+            return []
         target_key = (model_id, effort, execution_mode)
         candidate_by_task: dict[str, list[UsageRecord]] = defaultdict(list)
         for record in self.records:

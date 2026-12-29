@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import replace
 
-from .feedback import FeedbackStore
+from .feedback import FeedbackStore, task_kind
 from .models import ModelProfile, Recommendation, WorkloadProfile
 from .registry import ModelRegistry
 
@@ -68,10 +68,8 @@ class RecommendationEngine:
         return "single" if "single" in modes else next(iter(model.execution_modes), "single")
 
     @staticmethod
-    def _primary_category(workload: WorkloadProfile) -> str | None:
-        if not workload.categories:
-            return None
-        return max(workload.categories.items(), key=lambda item: (item[1], item[0]))[0]
+    def _primary_category(workload: WorkloadProfile) -> str:
+        return task_kind(workload.categories)
 
     @staticmethod
     def _base_score(model: ModelProfile, workload: WorkloadProfile) -> float:

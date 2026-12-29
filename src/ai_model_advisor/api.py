@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .decision import RoutingDecision, build_routing_decision
 from tools.ai_model_advisor.activity import ActivityAnalyzer
-from tools.ai_model_advisor.feedback import FeedbackStore, UsageRecord
+from tools.ai_model_advisor.feedback import FeedbackStore, UsageRecord, task_kind
 from tools.ai_model_advisor.models import ModelProfile, Recommendation, WorkloadProfile
 from tools.ai_model_advisor.recommend import RecommendationEngine
 from tools.ai_model_advisor.registry import ModelRegistry
@@ -136,12 +136,7 @@ class Advisor:
             provider = matching[0].provider
 
         if task_category is None and task:
-            profile = self.profile_task(task)
-            if profile.categories:
-                task_category = max(
-                    profile.categories.items(),
-                    key=lambda item: (item[1], item[0]),
-                )[0]
+            task_category = task_kind(self.profile_task(task).categories)
 
         record = UsageRecord(
             provider=provider,

@@ -112,6 +112,113 @@ def test_balanced_outcomes_count_and_are_not_called_below_the_threshold() -> Non
     assert "balance out" in evidence[1]
 
 
+RUSSIAN = ("Напиши письмо", "Исправь ошибку в программе", "Придумай название для видео")
+
+
+def decide(capsys, *arguments: str) -> dict:
+    capsys.readouterr()
+    run("decide", "--json", *arguments)
+    return json.loads(capsys.readouterr().out)
+
+
+def test_tasks_without_a_recognised_kind_change_no_advice(advisor_home, capsys) -> None:
+    questions = ("Summarize this PDF", "Напиши стихотворение")
+    before = [decide(capsys, "--task", task)["primary"] for task in questions]
+    for task in RUSSIAN * 2:
+        decide(capsys, "--task", task)
+        run("done", "failure")
+    assert "never counts" in capsys.readouterr().out
+
+    records = FeedbackStore.load(advisor_home / "feedback.jsonl").records
+    assert {record.task_category for record in records} == {"unrecognised"}
+    for task, primary in zip(questions, before, strict=True):
+        now = decide(capsys, "--task", task)
+        assert now["primary"] == primary
+        assert "6 stored, but this advice rests on none" in now["personal_evidence"][0]
+    assert "was not recognised" in now["personal_evidence"][0]
+
+
+def test_a_named_kind_lets_outcomes_count_only_for_that_kind(capsys) -> None:
+    named = ("--task", RUSSIAN[1], "--kind", "debugging")
+    first = decide(capsys, *named)["primary"]
+    other = decide(capsys, "--task", "Summarize this PDF")["primary"]
+    for _ in range(3):
+        decide(capsys, *named)
+        run("done", "failure")
+    now = decide(capsys, *named)
+    assert "rests on 3 of 3 stored" in now["personal_evidence"][0]
+    assert now["primary"] != first
+    assert "belong to other configurations" in now["personal_evidence"][1]
+    assert decide(capsys, "--task", "Summarize this PDF")["primary"] == other
+
+
+def test_the_api_and_the_saved_decision_store_no_kind_the_same_way(tmp_path, capsys) -> None:
+    advisor = Advisor(feedback=FeedbackStore())
+    record = advisor.record_outcome(
+        provider="openai", model_id="invented", effort="low", execution_mode="single",
+        outcome="success", task=RUSSIAN[0],
+    )
+    assert record.task_category == "unrecognised"
+    saved = tmp_path / "d.json"
+    run("decide", "--task", RUSSIAN[0], "--json", "--output", str(saved))
+    run("record-decision", "--decision", str(saved), "--outcome", "success")
+    stored = FeedbackStore.load(default_feedback_path()).records
+    assert [item.task_category for item in stored] == ["unrecognised"]
+
+
+def test_one_decision_is_stored_once_by_either_command(advisor_home, tmp_path, capsys) -> None:
+    saved = tmp_path / "d.json"
+    record = ("record-decision", "--decision", str(saved), "--outcome", "success")
+    run("decide", "--task", TASK, "--json", "--output", str(saved))
+    run(*record)
+    with pytest.raises(SystemExit, match="No advice is waiting"):
+        run("done", "success")
+
+    run("decide", "--task", TASK, "--json", "--output", str(saved))
+    run("done", "success")
+    with pytest.raises(SystemExit, match="already saved"):
+        run(*record)
+    assert len(FeedbackStore.load(advisor_home / "feedback.jsonl").records) == 2
+
+
+def test_recording_an_older_decision_leaves_the_newer_advice_open(tmp_path, capsys) -> None:
+    saved = tmp_path / "older.json"
+    run("decide", "--task", TASK, "--json", "--output", str(saved))
+    advice(capsys)
+    run("record-decision", "--decision", str(saved), "--outcome", "success")
+    run("done", "success")
+    assert len(FeedbackStore.load(default_feedback_path()).records) == 2
+
+
+def test_a_missing_last_line_break_does_not_glue_two_outcomes(advisor_home, capsys) -> None:
+    store = advisor_home / "feedback.jsonl"
+    advice(capsys)
+    run("done", "success")
+    store.write_bytes(store.read_bytes().rstrip())
+    advice(capsys)
+    run("done", "failure")
+    assert [item.outcome for item in FeedbackStore.load(store).records] == ["success", "failure"]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf"])
+@pytest.mark.parametrize("option", ["--latency-seconds", "--cost-usd"])
+def test_values_that_are_no_numbers_are_refused(option, value, capsys) -> None:
+    advice(capsys)
+    with pytest.raises(SystemExit, match="finite"):
+        run("done", "success", option, value)
+    assert not default_feedback_path().exists()
+
+
+@pytest.mark.parametrize("configurations", [[], {"primary": []}, {"primary": {"model": "x"}}])
+def test_a_damaged_open_advice_is_named(configurations, advisor_home, capsys) -> None:
+    advice(capsys)
+    path = advisor_home / "last-decision.json"
+    kept = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**kept, "configurations": configurations}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="Cannot read .*Run `decide` again"):
+        run("done", "success")
+
+
 def test_outcomes_shows_and_deletes(advisor_home, capsys) -> None:
     store = advisor_home / "feedback.jsonl"
     for outcome in ("success", "failure"):

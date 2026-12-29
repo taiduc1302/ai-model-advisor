@@ -9,6 +9,7 @@ from .feedback import (
     CROSS_CONFIG_WEIGHT,
     EXACT_FEEDBACK_MIN,
     PAIRED_EFFICIENCY_MIN,
+    UNRECOGNISED,
     FeedbackStore,
     UsageRecord,
 )
@@ -87,9 +88,9 @@ def build_feedback_audit(store: FeedbackStore) -> dict[str, Any]:
                 "median_credits": _median(credits),
                 "unique_task_ids": len(task_ids),
                 "unique_source_ids": len(source_ids),
-                "exact_quality_eligible": exact_count >= EXACT_FEEDBACK_MIN,
+                "exact_quality_eligible": category != UNRECOGNISED and exact_count >= EXACT_FEEDBACK_MIN,
                 "model_category_observations": category_model_count,
-                "cross_config_eligible": category_model_count >= CROSS_CONFIG_FEEDBACK_MIN,
+                "cross_config_eligible": category != UNRECOGNISED and category_model_count >= CROSS_CONFIG_FEEDBACK_MIN,
                 "quality_adjustment": store.adjustment(
                     model_id,
                     effort,

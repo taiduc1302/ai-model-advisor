@@ -43,5 +43,9 @@ The command never fabricates these values.
 Recording a result does not mean the next decision automatically changes.
 Existing sample thresholds, task-category isolation, and paired efficiency
 requirements still apply: 3 outcomes of one configuration, or 6 of one model, in the same
-kind of task. The first line of the personal evidence says how many stored outcomes the
+kind of task. A task in which no kind was recognised (the rules know only English words) is
+stored as `unrecognised`; such outcomes count for no advice, and such a task uses none.
+`decide --kind` names the kind instead. Records without any category, which `done` and the
+web page no longer write, still serve as a fallback for a category that has too few of its
+own. The first line of the personal evidence says how many stored outcomes the
 advice rests on, counted over all compared configurations and not only the primary one.
