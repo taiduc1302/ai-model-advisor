@@ -73,7 +73,7 @@ def test_current_registry_defaults_to_latest_models() -> None:
 
     advisor = ama.Advisor()
     current_ids = {model.model_id for model in advisor.models()}
-    assert advisor.registry_as_of == "2026-12-26"
+    assert advisor.registry_as_of == "2026-12-29"
     assert {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"} <= current_ids
     assert {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"} <= current_ids
     assert "gpt-6-astra" not in current_ids

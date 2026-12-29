@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "as_of": "2026-12-26",
+  "as_of": "2026-12-29",
   "policy": {
     "source_priority": [
       "official_provider_docs",
