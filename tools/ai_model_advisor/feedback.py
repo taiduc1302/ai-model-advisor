@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
@@ -12,6 +13,17 @@ EXACT_FEEDBACK_MIN = 3
 CROSS_CONFIG_FEEDBACK_MIN = 6
 CROSS_CONFIG_WEIGHT = 0.35
 PAIRED_EFFICIENCY_MIN = 3
+
+
+def advisor_home() -> Path:
+    """The one local folder of the Advisor. ``AI_MODEL_ADVISOR_HOME`` moves it."""
+    configured = os.environ.get("AI_MODEL_ADVISOR_HOME")
+    return Path(configured).expanduser() if configured else Path.home() / ".ai-model-advisor"
+
+
+def default_feedback_path() -> Path:
+    """Where the web page and the command line keep outcomes unless told otherwise."""
+    return advisor_home() / "feedback.jsonl"
 
 
 @dataclass(frozen=True)
@@ -99,7 +111,7 @@ class FeedbackStore:
     def load(cls, path: str | Path | None) -> FeedbackStore:
         if not path:
             return cls()
-        target = Path(path)
+        target = Path(path).expanduser()
         if not target.exists():
             return cls()
         records: list[UsageRecord] = []
@@ -117,10 +129,23 @@ class FeedbackStore:
 
     @staticmethod
     def append(path: str | Path, record: UsageRecord) -> None:
-        target = Path(path)
+        target = Path(path).expanduser()
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record.as_dict(), ensure_ascii=False) + "\n")
+
+    @staticmethod
+    def delete_last(path: str | Path) -> bool:
+        """Cut the last line off the file; it need not be a valid record."""
+        target = Path(path).expanduser()
+        if not target.exists():
+            return False
+        kept = target.read_bytes().rstrip()
+        if not kept:
+            return False
+        with target.open("r+b") as handle:
+            handle.truncate(kept.rfind(b"\n") + 1)
+        return True
 
     @property
     def source_ids(self) -> frozenset[str]:
@@ -231,6 +256,28 @@ class FeedbackStore:
         latency_sensitivity: float,
         cost_sensitivity: float,
     ) -> list[float]:
+        return [
+            score
+            for score, _ in self._paired_efficiency(
+                model_id,
+                effort,
+                execution_mode,
+                task_category,
+                latency_sensitivity,
+                cost_sensitivity,
+            )
+        ]
+
+    def _paired_efficiency(
+        self,
+        model_id: str,
+        effort: str,
+        execution_mode: str,
+        task_category: str | None,
+        latency_sensitivity: float,
+        cost_sensitivity: float,
+    ) -> list[tuple[float, list[UsageRecord]]]:
+        """One score per compared task, with the records it was computed from."""
         target_key = (model_id, effort, execution_mode)
         candidate_by_task: dict[str, list[UsageRecord]] = defaultdict(list)
         for record in self.records:
@@ -244,7 +291,7 @@ class FeedbackStore:
 
         latency_weight = max(0.0, min(1.0, latency_sensitivity / 5.0))
         cost_weight = max(0.0, min(1.0, cost_sensitivity / 5.0))
-        task_scores: list[float] = []
+        task_scores: list[tuple[float, list[UsageRecord]]] = []
 
         for task_id, candidate_records in candidate_by_task.items():
             peers = [
@@ -279,7 +326,7 @@ class FeedbackStore:
                 continue
             weighted_total = sum(score * weight for score, weight in metric_scores)
             total_weight = sum(weight for _, weight in metric_scores)
-            task_scores.append(weighted_total / total_weight)
+            task_scores.append((weighted_total / total_weight, candidate_records + peers))
 
         return task_scores
 
@@ -305,6 +352,26 @@ class FeedbackStore:
         sample_weight = min(1.0, (len(scores) - 2) / 6.0)
         observed = sum(scores) / len(scores)
         return round(observed * 6.0 * sample_weight, 3)
+
+    def records_in_use(
+        self,
+        configurations: Iterable[tuple[str, str, str]],
+        task_category: str | None = None,
+        latency_sensitivity: float = 3.0,
+        cost_sensitivity: float = 3.0,
+    ) -> int:
+        """How many stored records reach a threshold and count for these configurations."""
+        used: set[int] = set()
+        for configuration in configurations:
+            records, scope = self._matching_with_scope(*configuration, task_category)
+            if scope != "below_threshold":
+                used.update(id(record) for record in records)
+            paired = self._paired_efficiency(
+                *configuration, task_category, latency_sensitivity, cost_sensitivity
+            )
+            if len(paired) >= PAIRED_EFFICIENCY_MIN:
+                used.update(id(record) for _, records in paired for record in records)
+        return len(used)
 
     def summary(
         self,

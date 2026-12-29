@@ -3,7 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from tools.ai_model_advisor.feedback import FeedbackStore
+from tools.ai_model_advisor.feedback import (
+    CROSS_CONFIG_FEEDBACK_MIN,
+    EXACT_FEEDBACK_MIN,
+    FeedbackStore,
+)
 from tools.ai_model_advisor.models import ModelProfile, Recommendation, WorkloadProfile
 
 
@@ -54,6 +58,57 @@ class RoutingDecision:
             "decision_notes": list(self.decision_notes),
             "registry_as_of": self.registry_as_of,
         }
+
+    @property
+    def task_category(self) -> str | None:
+        return _primary_category(self.profile)
+
+    def configurations(self) -> dict[str, dict[str, str]]:
+        """The offered configurations, as an outcome has to name them. No task text."""
+        offered = {
+            "primary": self.primary,
+            "cheaper_fallback": self.cheaper_fallback,
+            "escalation": self.escalation,
+        }
+        return {
+            name: {
+                "provider": record.provider,
+                "model_id": record.model_id,
+                "effort": record.effort,
+                "execution_mode": record.execution_mode,
+            }
+            for name, record in offered.items()
+            if record is not None
+        }
+
+
+def _own_outcomes_line(
+    models: tuple[ModelProfile, ...],
+    profile: WorkloadProfile,
+    feedback: FeedbackStore,
+) -> str:
+    """Say how many own outcomes this advice rests on, for all compared configurations."""
+    stored = len(feedback.records)
+    if not stored:
+        return "Own outcomes: none stored yet, so this advice rests on none."
+    used = feedback.records_in_use(
+        (
+            (model.model_id, effort, mode)
+            for model in models
+            for effort in model.efforts
+            for mode in model.execution_modes
+        ),
+        _primary_category(profile),
+        profile.latency_sensitivity,
+        profile.cost_sensitivity,
+    )
+    if used:
+        return f"Own outcomes: this advice rests on {used} of {stored} stored."
+    return (
+        f"Own outcomes: {stored} stored, but this advice rests on none of them. They count from "
+        f"{EXACT_FEEDBACK_MIN} for one configuration, or {CROSS_CONFIG_FEEDBACK_MIN} for one "
+        "model, in the same kind of task."
+    )
 
 
 def build_routing_decision(
@@ -167,10 +222,14 @@ def build_routing_decision(
         profile.cost_sensitivity,
     )
 
-    evidence: list[str] = []
+    evidence = [_own_outcomes_line(models, profile, feedback)]
     if quality_adjustment:
         evidence.append(
             f"Outcome evidence affected the primary score: {quality_samples} {quality_scope} observations, {quality_adjustment:+.3f} adjustment."
+        )
+    elif quality_scope != "below_threshold":
+        evidence.append(
+            f"{quality_samples} {quality_scope} observations count for the primary configuration; they balance out and did not change its score."
         )
     elif quality_samples:
         evidence.append(
@@ -186,7 +245,7 @@ def build_routing_decision(
             f"{efficiency_samples} paired same-task efficiency observations exist, but they are below the routing threshold and did not change the score."
         )
 
-    if not evidence:
+    if len(evidence) == 1:
         evidence.append(
             "No qualifying personal evidence affected the primary score; this decision is currently driven by the workload profile and registry priors."
         )

@@ -3,7 +3,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
+import sys
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from ai_model_advisor.decision import build_routing_decision, routing_decision_markdown
@@ -13,7 +16,14 @@ from .experiment_evaluate import evaluate_experiment_plan, experiment_evaluation
 from .experiment_impact import build_experiment_impact, experiment_impact_markdown
 from .experiment_plan import build_experiment_plan, experiment_plan_markdown
 from .experiment_run_cli import main as experiment_run_main
-from .feedback import FeedbackStore, UsageRecord
+from .feedback import (
+    CROSS_CONFIG_FEEDBACK_MIN,
+    EXACT_FEEDBACK_MIN,
+    FeedbackStore,
+    UsageRecord,
+    advisor_home,
+    default_feedback_path,
+)
 from .feedback_report import build_feedback_audit, feedback_audit_markdown
 from .hive_history import history_import_markdown, import_hive_history
 from .hive_promotion_gate import (
@@ -148,6 +158,99 @@ def command_recommend(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_own_outcomes(path: str | Path) -> FeedbackStore:
+    try:
+        return FeedbackStore.load(path)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Cannot read the outcomes in {path}: {exc}") from exc
+
+
+def _open_decision_path() -> Path:
+    return advisor_home() / "last-decision.json"
+
+
+def _remember_decision(decision) -> bool:
+    """Keep the offered configurations for ``done``. The task text is not kept."""
+    payload = {
+        "decided_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "task_category": decision.task_category,
+        "configurations": decision.configurations(),
+    }
+    try:
+        _write(_open_decision_path(), json.dumps(payload, indent=2) + "\n")
+    except OSError as exc:
+        print(f"This advice was not kept for `done`: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def command_done(args: argparse.Namespace) -> int:
+    open_path = _open_decision_path()
+    try:
+        decision = json.loads(open_path.read_text(encoding="utf-8"))
+        offered = decision["configurations"]
+        decided_at, category = decision["decided_at"], decision["task_category"]
+    except FileNotFoundError:
+        raise SystemExit(
+            "No advice is waiting for a result. Run `ai-model-advisor decide --task ...` first; "
+            "each advice takes one result."
+        ) from None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(f"Cannot read {open_path}: {exc!r}. Run `decide` again.") from exc
+    used = offered.get(args.used)
+    if used is None:
+        raise SystemExit(f"The last advice had no {args.used}. It offered: {', '.join(offered)}.")
+
+    path = args.feedback or default_feedback_path()
+    stored = _load_own_outcomes(path)
+    try:
+        record = UsageRecord(
+            **used,
+            outcome=args.outcome,
+            retries=args.retries,
+            latency_seconds=args.latency_seconds,
+            cost_usd=args.cost_usd,
+            task_category=category,
+            task_id="cli-" + secrets.token_hex(12),
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    FeedbackStore.append(path, record)
+    open_path.unlink()
+    print(
+        f"Saved: {record.model_id} / {record.effort} / {record.execution_mode}: {record.outcome}\n"
+        f"Advice of: {decided_at}\n"
+        f"Place: {path} (only on this computer, without the task text)\n"
+        f"Own outcomes stored: {len(stored.records) + 1}. They count from {EXACT_FEEDBACK_MIN} for "
+        f"one configuration, or {CROSS_CONFIG_FEEDBACK_MIN} for one model, in the same kind of task.\n"
+        "Undo: ai-model-advisor outcomes --delete-last"
+    )
+    return 0
+
+
+def command_outcomes(args: argparse.Namespace) -> int:
+    path = Path(args.feedback or default_feedback_path()).expanduser()
+    if args.delete_all:
+        existed = path.exists()
+        path.unlink(missing_ok=True)
+        if not args.feedback:
+            _open_decision_path().unlink(missing_ok=True)
+        print(f"Deleted all outcomes: {path}" if existed else f"No outcomes stored in {path}")
+        return 0
+    if args.delete_last:
+        deleted = FeedbackStore.delete_last(path)
+        print(f"Deleted the last outcome in {path}" if deleted else f"No outcomes stored in {path}")
+        return 0
+    records = _load_own_outcomes(path).records
+    print(f"Own outcomes stored: {len(records)}\nPlace: {path}")
+    for record in records[-10:]:
+        print(
+            f"- {record.model_id} / {record.effort} / {record.execution_mode}"
+            f" / {record.task_category or 'no category'}: {record.outcome}"
+        )
+    return 0
+
+
 def command_decide(args: argparse.Namespace) -> int:
     analyzer = ActivityAnalyzer()
     profile = analyzer.from_texts([args.task])
@@ -155,7 +258,7 @@ def command_decide(args: argparse.Namespace) -> int:
     profile.latency_sensitivity = args.latency_sensitivity
 
     registry = ModelRegistry(args.registry)
-    feedback = FeedbackStore.load(args.feedback)
+    feedback = _load_own_outcomes(args.feedback or default_feedback_path())
     models = registry.candidates(
         providers=args.provider or None,
         include_limited=args.include_limited,
@@ -175,11 +278,18 @@ def command_decide(args: argparse.Namespace) -> int:
         registry_as_of=registry.as_of,
         fallback_score_gap=args.fallback_score_gap,
     )
+    remembered = _remember_decision(decision)
 
     if args.json:
         output = json.dumps(decision.as_dict(), ensure_ascii=False, indent=2) + "\n"
     else:
         output = routing_decision_markdown(decision)
+        if remembered:
+            output += (
+                "\n## After the task\n\n"
+                "`ai-model-advisor done success` (or `partial`, `failure`) saves the result "
+                "on this computer.\n"
+            )
 
     if args.output:
         _write(args.output, output)
@@ -354,6 +464,7 @@ def _decision_primary_record(
 
 
 def command_record_decision(args: argparse.Namespace) -> int:
+    args.feedback = args.feedback or default_feedback_path()
     record = _decision_primary_record(
         args.decision,
         outcome=args.outcome,
@@ -937,6 +1048,12 @@ def _add_activity_source_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--github-user")
 
 
+_FEEDBACK_HELP = (
+    "Local JSONL file with your outcomes (default: ~/.ai-model-advisor/feedback.jsonl, "
+    "or the folder named in AI_MODEL_ADVISOR_HOME)"
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Track AI model changes and recommend model/mode by workload")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -965,7 +1082,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     decide.add_argument("--task", required=True)
     decide.add_argument("--registry")
-    decide.add_argument("--feedback")
+    decide.add_argument("--feedback", help=_FEEDBACK_HELP)
     decide.add_argument("--provider", action="append", choices=["openai", "anthropic"])
     decide.add_argument("--include-limited", action="store_true")
     decide.add_argument(
@@ -984,6 +1101,27 @@ def build_parser() -> argparse.ArgumentParser:
     decide.add_argument("--json", action="store_true")
     decide.add_argument("--output")
     decide.set_defaults(func=command_decide)
+
+    done = sub.add_parser("done", help="Save how the task of the last `decide` went")
+    done.add_argument("outcome", choices=["success", "partial", "failure"])
+    done.add_argument(
+        "--used",
+        choices=["primary", "cheaper_fallback", "escalation"],
+        default="primary",
+        help="The offered configuration you really used (default: primary)",
+    )
+    done.add_argument("--retries", type=int, default=0)
+    done.add_argument("--latency-seconds", type=float)
+    done.add_argument("--cost-usd", type=float)
+    done.add_argument("--feedback", help=_FEEDBACK_HELP)
+    done.set_defaults(func=command_done)
+
+    outcomes = sub.add_parser("outcomes", help="Show or delete your stored outcomes")
+    delete = outcomes.add_mutually_exclusive_group()
+    delete.add_argument("--delete-last", action="store_true", help="Delete the newest outcome")
+    delete.add_argument("--delete-all", action="store_true", help="Delete the whole file")
+    outcomes.add_argument("--feedback", help=_FEEDBACK_HELP)
+    outcomes.set_defaults(func=command_outcomes)
 
     matrix = sub.add_parser("matrix")
     _add_activity_source_arguments(matrix)
@@ -1055,7 +1193,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Record the real outcome of the primary configuration from a saved decision JSON",
     )
     record_decision.add_argument("--decision", required=True)
-    record_decision.add_argument("--feedback", required=True)
+    record_decision.add_argument("--feedback", help=_FEEDBACK_HELP)
     record_decision.add_argument(
         "--outcome",
         required=True,

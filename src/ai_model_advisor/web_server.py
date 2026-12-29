@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from . import __version__
 from .api import Advisor
+from tools.ai_model_advisor.feedback import default_feedback_path
 
 MAX_TASK_CHARS = 6_000
 # The form counts characters: in UTF-8 one takes up to 3 bytes. Plus the JSON around it.
@@ -106,31 +107,6 @@ def parse_feedback_request(
     return decision_id, configuration, outcome, values[0], values[1]
 
 
-def _category_of(decision: Any) -> str | None:
-    categories = decision.profile.categories
-    return (
-        max(categories, key=lambda name: (categories[name], name))
-        if categories else None
-    )
-
-
-def _choices_of(decision: Any) -> dict[str, dict[str, str]]:
-    candidates = {
-        "primary": decision.primary,
-        "cheaper_fallback": decision.cheaper_fallback,
-        "escalation": decision.escalation,
-    }
-    return {
-        name: {
-            "provider": record.provider,
-            "model_id": record.model_id,
-            "effort": record.effort,
-            "execution_mode": record.execution_mode,
-        }
-        for name, record in candidates.items()
-        if record is not None
-    }
-
 def make_server(
     *,
     host: str = "127.0.0.1",
@@ -144,7 +120,7 @@ def make_server(
     if advisor is not None and feedback_path is not None:
         raise ValueError("Pass either an Advisor or a feedback_path, not both.")
     path = Path(feedback_path) if feedback_path is not None else (
-        Path.home() / ".ai-model-advisor" / "feedback.jsonl"
+        default_feedback_path()
     )
     app = advisor if advisor is not None else Advisor(feedback=path)
     assets = files("ai_model_advisor").joinpath("web")
@@ -283,9 +259,9 @@ def make_server(
                         if len(pending) >= MAX_PENDING_DECISIONS:
                             oldest = min(pending, key=lambda key: pending[key][0])
                             pending.pop(oldest)
-                        options = _choices_of(decision)
+                        options = decision.configurations()
                         pending[token] = (
-                            now + DECISION_TTL_SECONDS, _category_of(decision), options
+                            now + DECISION_TTL_SECONDS, decision.task_category, options
                         )
                     self._json(
                         200,
@@ -352,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     with make_server(port=args.port, feedback_path=args.feedback) as server:
         print(f"AI Model Advisor is ready at http://127.0.0.1:{server.server_port}")
         print("Local only. No provider API calls; outcomes saved only when submitted.")
+        print(f"Outcomes file: {args.feedback or default_feedback_path()}")
         print("Ctrl+C to stop.")
         try:
             server.serve_forever()

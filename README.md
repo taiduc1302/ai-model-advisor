@@ -228,15 +228,35 @@ ai-model-advisor decide \
   --json
 ```
 
-Use `--feedback path/to/feedback.jsonl` to include personal outcome evidence.
+Your stored outcomes (see below) are included by default; `--feedback path/to/feedback.jsonl`
+takes them from another file.
 The command prints to stdout by default; `--output path` writes the complete
 Markdown or JSON result to a file instead.
 
 
 ## Close the decision-feedback loop
 
-Save a JSON decision, run the work, then record the actual result without
-retyping the selected configuration:
+One short command after the task stores how it went:
+
+```bash
+ai-model-advisor decide --task "Audit this repository and fix the failing tests."
+# Run the work in your own AI tool, then:
+ai-model-advisor done success          # or: partial, failure
+```
+
+- **What `done` stores:** the configuration of the last advice, the kind of task and
+  the result, never the task text. Add `--used cheaper_fallback` or `--used escalation`
+  if you took another offered configuration. Each advice takes one result.
+- **Where:** `~/.ai-model-advisor/feedback.jsonl` on this computer, the same file the web
+  page uses. Set `AI_MODEL_ADVISOR_HOME` to use another folder. Nothing is sent anywhere.
+- **Look and delete:** `ai-model-advisor outcomes` shows the place and the last ten;
+  `outcomes --delete-last` and `outcomes --delete-all` delete them. A web page that is
+  already open reads the file again only after a restart.
+- **What the next advice does with it:** its first line under *Personal evidence* says how
+  many of your stored outcomes it rests on. Fewer than 3 for one configuration, or 6 for
+  one model, in the same kind of task change nothing.
+
+To keep the whole decision as a file instead, save it as JSON and record from it:
 
 ```bash
 ai-model-advisor decide \

@@ -46,4 +46,6 @@ It explicitly distinguishes:
 - observations that exist but remain below threshold;
 - no qualifying personal evidence yet.
 
+The first line always says how many of the stored outcomes the advice rests on.
+
 The decision layer does not weaken any feedback threshold.

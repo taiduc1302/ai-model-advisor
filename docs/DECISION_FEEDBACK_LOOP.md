@@ -1,6 +1,16 @@
 # Decision feedback loop
 
-The standalone CLI supports a complete conservative learning loop:
+The short way is two commands: `ai-model-advisor decide --task "..."`, then
+`ai-model-advisor done success` (or `partial`, `failure`).
+
+`decide` keeps the offered configurations and the kind of task, without the task text, in
+`~/.ai-model-advisor/last-decision.json`. `done` writes the outcome to `feedback.jsonl` in
+the same folder and removes that file, so one advice takes one result. The next `decide`
+reads the outcomes by default. `ai-model-advisor outcomes` shows and deletes them;
+deleting the folder by hand has the same effect. `AI_MODEL_ADVISOR_HOME` moves the folder.
+With `--feedback FILE`, give the same file to `decide` and `done`.
+
+The long way keeps the whole decision as an audit record:
 
 1. run `ai-model-advisor decide --json --output decision.json`;
 2. execute the Primary configuration;
@@ -32,4 +42,6 @@ The command never fabricates these values.
 
 Recording a result does not mean the next decision automatically changes.
 Existing sample thresholds, task-category isolation, and paired efficiency
-requirements still apply.
+requirements still apply: 3 outcomes of one configuration, or 6 of one model, in the same
+kind of task. The first line of the personal evidence says how many stored outcomes the
+advice rests on, counted over all compared configurations and not only the primary one.
